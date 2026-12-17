@@ -4,7 +4,11 @@ import type {
   ObservatoryAnnotation,
   ObservatorySite,
   SensorProfile,
+  StacBlindnessSummary,
 } from '../types/observatory';
+
+export const EPISTEMIC_STAC_EXTENSION_URI =
+  'https://thetese.github.io/open-lens/schemas/epistemic-provenance/v0.2.json';
 
 export interface ValidationResult {
   valid: boolean;
@@ -59,6 +63,7 @@ export function createAnnotationRecord(
     body: input.body.trim(),
     whatViewCannotSee: input.whatViewCannotSee.trim(),
     alternativeQuestion: input.alternativeQuestion?.trim() || undefined,
+    linkedStacItemId: input.linkedStacItemId?.trim() || undefined,
     coordinates: input.coordinates,
     spatialUncertaintyMeters: input.spatialUncertaintyMeters,
     author: input.author.trim(),
@@ -75,7 +80,9 @@ export function createAnnotationRecord(
         action: options.isOffline ? 'queued_offline' : 'submitted',
         note: options.isOffline
           ? 'Saved to local offline queue pending connectivity.'
-          : `Submitted under ${input.tier} into ${initialStatus}.`,
+          : input.linkedStacItemId
+            ? `Submitted under ${input.tier} linked to STAC item ${input.linkedStacItemId}.`
+            : `Submitted under ${input.tier} into ${initialStatus}.`,
       },
     ],
   };
@@ -130,10 +137,6 @@ export function flushOfflineQueue(
   return { updated, syncedCount };
 }
 
-/**
- * Generates a GeoJSON FeatureCollection representing the active sensor's
- * spatial sampling grid around a site center, making pixel scale visible.
- */
 export function buildSensorGridGeoJSON(
   site: ObservatorySite,
   sensor: SensorProfile,
@@ -179,10 +182,6 @@ export function buildSensorGridGeoJSON(
   };
 }
 
-/**
- * Estimates how many typical 15m × 15m smallholder plots or micro-habitats
- * are collapsed into a single pixel at the given sensor resolution.
- */
 export function estimatePlotsCollapsedPerPixel(
   resolutionMeters: number,
   referencePlotSideMeters = 15,
@@ -212,6 +211,7 @@ export function exportAnnotationsToGeoJSON(
         body: ann.body,
         whatViewCannotSee: ann.whatViewCannotSee,
         alternativeQuestion: ann.alternativeQuestion ?? null,
+        linkedStacItemId: ann.linkedStacItemId ?? null,
         spatialUncertaintyMeters: ann.spatialUncertaintyMeters,
         author: ann.author,
         role: ann.role,
@@ -221,6 +221,57 @@ export function exportAnnotationsToGeoJSON(
         syncState: ann.syncState,
         createdAt: ann.createdAt,
         auditTrailCount: ann.auditTrail.length,
+      },
+    })),
+  };
+}
+
+/**
+ * Exports a draft STAC-compatible FeatureCollection implementing the
+ * Open Lens Epistemic Provenance Extension (`epistemic:*` fields).
+ */
+export function exportEpistemicStacBundle(params: {
+  site: ObservatorySite;
+  annotations: ObservatoryAnnotation[];
+  stacSummary?: StacBlindnessSummary;
+  exportedAt?: string;
+}) {
+  const { site, annotations, stacSummary, exportedAt = new Date().toISOString() } = params;
+
+  return {
+    type: 'FeatureCollection',
+    stac_version: '1.0.0',
+    stac_extensions: [EPISTEMIC_STAC_EXTENSION_URI],
+    id: `open-lens-${site.id}`,
+    title: `Open Lens Epistemic Provenance Bundle — ${site.name}`,
+    exported_at: exportedAt,
+    bbox: site.bbox,
+    observatory_absence_summary: stacSummary ?? null,
+    features: annotations.map((ann) => ({
+      type: 'Feature',
+      stac_version: '1.0.0',
+      stac_extensions: [EPISTEMIC_STAC_EXTENSION_URI],
+      id: ann.id,
+      geometry: {
+        type: 'Point',
+        coordinates: ann.coordinates,
+      },
+      properties: {
+        datetime: ann.createdAt,
+        title: ann.title,
+        description: ann.body,
+        'epistemic:tier': ann.tier,
+        'epistemic:what_view_cannot_see': ann.whatViewCannotSee,
+        'epistemic:alternative_question': ann.alternativeQuestion ?? null,
+        'epistemic:spatial_uncertainty_m': ann.spatialUncertaintyMeters,
+        'epistemic:methodology': ann.methodology,
+        'epistemic:confidence_note': ann.confidenceNote,
+        'epistemic:contributor': ann.author,
+        'epistemic:role': ann.role,
+        'epistemic:governance_status': ann.governanceStatus,
+        'epistemic:sync_state': ann.syncState,
+        'epistemic:linked_stac_item_id': ann.linkedStacItemId ?? null,
+        'epistemic:audit_trail': ann.auditTrail,
       },
     })),
   };

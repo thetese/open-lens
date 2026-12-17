@@ -79,12 +79,13 @@ export const SENSOR_PROFILES: SensorProfile[] = [
     revisitCadence: '5 days (cloud-dependent)',
     spectralScope: '13 optical bands (VNIR / SWIR)',
     gridCellDegrees: 0.0018,
+    stacCollection: 'sentinel-2-l2a',
     assumptions: [
       'Surface reflectance assumes cloud-free atmospheric transmission and accurate topographic slope correction.',
       'Downstream land-cover products (e.g. ESA WorldCover) assign one dominant class per 10m pixel.',
     ],
     blindSpots: [
-      'Optical bands cannot penetrate dense wet-season cloud decks over highland tropics (68–84% occlusion).',
+      'Optical bands cannot penetrate dense wet-season cloud decks over highland tropics (68–99% occlusion).',
       'Intercropped smallholder plots (<10m wide) and under-canopy biodiversity collapse into mixed spectral signatures.',
     ],
     sourceUrl: 'https://dataspace.copernicus.eu/',
@@ -98,6 +99,7 @@ export const SENSOR_PROFILES: SensorProfile[] = [
     revisitCadence: '8 days combined',
     spectralScope: 'Optical, SWIR, and Thermal IR',
     gridCellDegrees: 0.0045,
+    stacCollection: 'landsat-c2-l2',
     assumptions: [
       'Thermal emissivity assumes homogenous surface material inside each 100m thermal footprint.',
       'Historical continuity favors large-parcel temperate landscapes over fragmented agro-ecological mosaics.',
@@ -123,7 +125,7 @@ export const SENSOR_PROFILES: SensorProfile[] = [
     ],
     blindSpots: [
       'Entire sacred forests like Buhanga (~31 ha) occupy fewer than 5 coarse pixels.',
-      'Cannot distinguish urban greenspace governance, ecological transitions, or local agricultural shifts.',
+      'Cannot distinguish urban greenspace governance, wetland buffers, or rapid local agricultural shifts.',
     ],
     sourceUrl: 'https://modis.gsfc.nasa.gov/',
   },
@@ -152,16 +154,18 @@ export const OBSERVATORY_SITES: ObservatorySite[] = [
   {
     id: 'buhanga_rwanda',
     name: 'Buhanga Eco-Park & Virunga Foothills',
+    shortLabel: 'Rwanda: Buhanga',
     region: 'Musanze District, Northern Province',
     country: 'Rwanda',
     center: [29.622, -1.505],
+    bbox: [29.59, -1.53, 29.66, -1.48],
     zoom: 12.6,
     elevationMeters: 1850,
     wetSeasonCloudMaskPct: 76,
     overview:
       'A volcanic highland mosaic combining Buhanga’s 31-hectare sacred forest remnant, terraced smallholder polyculture, and mist-shrouded watersheds below the Virunga massif.',
     coreTension:
-      'Optical satellites lose up to 76% of rainy-season observations to orographic cloud cover and flatten complex intercropped farms and sacred forest understories into single-class pixels.',
+      'Optical satellites lose up to 76%–98% of rainy-season observations to orographic cloud cover and flatten complex intercropped farms and sacred forest understories into single-class pixels.',
     absenceZones: [
       {
         id: 'abs-rw-1',
@@ -222,11 +226,70 @@ export const OBSERVATORY_SITES: ObservatorySite[] = [
     ],
   },
   {
+    id: 'kigali_nyabugogo',
+    name: 'Nyabugogo Urban Wetland & Floodplain',
+    shortLabel: 'Rwanda: Kigali Wetland',
+    region: 'Nyarugenge / Gasabo, Kigali',
+    country: 'Rwanda',
+    center: [30.0445, -1.9415],
+    bbox: [30.02, -1.965, 30.07, -1.915],
+    zoom: 13.0,
+    elevationMeters: 1385,
+    wetSeasonCloudMaskPct: 64,
+    overview:
+      'Kigali’s primary valley wetland and transport confluence where ecological restoration, rapid urbanization, and short-lived flash floods collide.',
+    coreTension:
+      'Five-day optical revisit cycles miss 4-hour flash-flood peaks beneath storm clouds, while automated urban masks misread wetland restoration buffers and hillside drainage channels.',
+    absenceZones: [
+      {
+        id: 'abs-kg-1',
+        siteId: 'kigali_nyabugogo',
+        label: 'Flash-Flood Temporal Blind Window',
+        cause: 'Storm-driven floods rise and recede within 3–6 hours under 100% cloud cover between 5-day optical passes',
+        missingPixelsPct: 91,
+        seasonWindow: 'Peak rainfall surges (Apr & Nov)',
+        coordinates: [
+          [
+            [30.036, -1.936],
+            [30.052, -1.936],
+            [30.055, -1.948],
+            [30.038, -1.949],
+            [30.036, -1.936],
+          ],
+        ],
+      },
+    ],
+    uncertaintyZones: [
+      {
+        id: 'unc-kg-1',
+        siteId: 'kigali_nyabugogo',
+        label: 'Wetland Restoration vs. Impervious Edge Conflict',
+        modelA: 'ESA WorldCover 10m (Built-up)',
+        modelB: 'Dynamic World (Flooded Vegetation / Grass)',
+        confidencePct: 58,
+        marginPct: 24,
+        disagreementSummary:
+          'Active wetland rehabilitation zones and newly cleared floodplain buffers oscillate between "built-up", "bare", and "wetland" across global classifiers.',
+        coordinates: [
+          [
+            [30.047, -1.931],
+            [30.063, -1.932],
+            [30.064, -1.943],
+            [30.049, -1.944],
+            [30.047, -1.931],
+          ],
+        ],
+      },
+    ],
+  },
+  {
     id: 'tempelhof_berlin',
     name: 'Tempelhofer Feld & Spree Urban Commons',
+    shortLabel: 'Germany: Berlin',
     region: 'Tempelhof-Schöneberg / Neukölln',
     country: 'Germany',
     center: [13.4035, 52.473],
+    bbox: [13.37, 52.455, 13.435, 52.49],
     zoom: 13.0,
     elevationMeters: 48,
     wetSeasonCloudMaskPct: 49,
@@ -284,25 +347,26 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     siteId: 'buhanga_rwanda',
     tier: 'sensor_measurement',
     title: 'Sentinel-2 L2A Scene Cloud-Mask Saturation',
-    body: 'Copernicus Scene Classification Layer (SCL) flags 76% of overpasses between March and May as cloud, cirrus, or cloud-shadow across the Musanze foothills, forcing gap-filling composites that blur phenological timing.',
+    body: 'Copernicus Scene Classification Layer (SCL) flags 60%–99.7% of December overpasses as cloud, cirrus, or cloud-shadow across the Musanze foothills, forcing gap-filling composites that blur phenological timing.',
     whatViewCannotSee:
       'Short-duration flash runoff, planting-week soil disturbance, and beneath-cloud canopy moisture shifts.',
+    linkedStacItemId: 'S2C_35MQU_20261217_0_L2A',
     coordinates: [29.612, -1.499],
     spatialUncertaintyMeters: 10,
     author: 'Copernicus STAC Ingest (Seed)',
     role: 'Automated Sensor Metadata',
-    methodology: 'Sentinel-2 L2A SCL band aggregation across 18 wet-season passes',
+    methodology: 'Live Element 84 Earth Search STAC query (sentinel-2-l2a)',
     confidenceNote: 'Calibrated radiometric product; 10m spatial footprint (±4m geolocation).',
-    createdAt: '2026-12-10T08:15:00Z',
+    createdAt: '2026-12-17T08:35:00Z',
     governanceStatus: 'published',
     syncState: 'synced',
     isSeedExample: true,
     auditTrail: [
       {
-        timestamp: '2026-12-10T08:15:00Z',
-        actor: 'STAC Adapter v0.1',
+        timestamp: '2026-12-17T08:35:00Z',
+        actor: 'STAC Adapter v0.2',
         action: 'ingested',
-        note: 'Recorded raw Sentinel-2 cloud-mask metadata as Sensor Measurement.',
+        note: 'Linked directly to Sentinel-2 L2A item S2C_35MQU_20261217_0_L2A.',
       },
     ],
   },
@@ -394,6 +458,62 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     ],
   },
   {
+    id: 'ann-kg-sensor-1',
+    siteId: 'kigali_nyabugogo',
+    tier: 'sensor_measurement',
+    title: 'Optical Revisit Misses 4-Hour Flash-Flood Surge',
+    body: 'Between 5-day Sentinel-2 passes, intense Kigali downpours flood Nyabugogo culverts and recede within hours beneath opaque storm clouds—leaving standard optical flood archives nearly empty.',
+    whatViewCannotSee:
+      'Peak water depth at street junctions, culvert blockage locations, and commuter disruption timelines.',
+    coordinates: [30.0445, -1.942],
+    spatialUncertaintyMeters: 15,
+    author: 'Kigali STAC Monitor (Seed)',
+    role: 'Automated Sensor Metadata',
+    methodology: 'Comparison of 5-day optical pass intervals vs. storm duration',
+    confidenceNote: 'Temporal aliasing confirmed; SAR (Sentinel-1) or ground gauges required.',
+    createdAt: '2026-12-15T09:10:00Z',
+    governanceStatus: 'published',
+    syncState: 'synced',
+    isSeedExample: true,
+    auditTrail: [
+      {
+        timestamp: '2026-12-15T09:10:00Z',
+        actor: 'STAC Adapter v0.2',
+        action: 'ingested',
+        note: 'Flagged temporal aliasing blind spot over Nyabugogo basin.',
+      },
+    ],
+  },
+  {
+    id: 'ann-kg-sit-1',
+    siteId: 'kigali_nyabugogo',
+    tier: 'situated_knowledge',
+    title: 'Commuter & Trader High-Water Marks Along Nyabugogo',
+    body: 'Transport operators and stallholders around Nyabugogo track exact curb lines where hill runoff pools within 20 minutes of rain—granular flood memory that city-scale 10m maps flatten into uniform risk polygons.',
+    whatViewCannotSee:
+      'Micro-topography of drainage grates, informal pedestrian detours, and recovery costs borne by small traders.',
+    alternativeQuestion:
+      'How could community-logged high-water marks govern urban wetland restoration priorities alongside satellite flood models?',
+    coordinates: [30.049, -1.9385],
+    spatialUncertaintyMeters: 10,
+    author: 'Kigali Field Note (Seed Example)',
+    role: 'Urban Resident / Developer',
+    methodology: 'On-site urban hydrology observation in Kigali',
+    confidenceNote: 'Situated local observation queued for multi-stakeholder review.',
+    createdAt: '2026-12-16T12:00:00Z',
+    governanceStatus: 'community_review',
+    syncState: 'synced',
+    isSeedExample: true,
+    auditTrail: [
+      {
+        timestamp: '2026-12-16T12:00:00Z',
+        actor: 'Kigali Contributor',
+        action: 'submitted',
+        note: 'Submitted situated urban flood note for Community Review.',
+      },
+    ],
+  },
+  {
     id: 'ann-de-sensor-1',
     siteId: 'tempelhof_berlin',
     tier: 'sensor_measurement',
@@ -414,7 +534,7 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     auditTrail: [
       {
         timestamp: '2026-12-10T11:00:00Z',
-        actor: 'STAC Adapter v0.1',
+        actor: 'STAC Adapter v0.2',
         action: 'ingested',
         note: 'Logged native resolution discrepancy (100m vs. resampled 30m).',
       },

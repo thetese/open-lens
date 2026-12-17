@@ -1,14 +1,20 @@
 import { useState } from 'react';
-import { WifiOff, X } from 'lucide-react';
+import { Satellite, WifiOff, X } from 'lucide-react';
 import { EPISTEMIC_META } from '../data/observatoryData';
 import { validateAnnotationInput } from '../lib/provenance';
-import type { EpistemicTier, NewAnnotationInput, SiteId } from '../types/observatory';
+import type {
+  EpistemicTier,
+  NewAnnotationInput,
+  SiteId,
+  StacScene,
+} from '../types/observatory';
 
 interface AnnotationModalProps {
   siteId: SiteId;
   siteName: string;
   coordinates: [number, number];
   isOffline: boolean;
+  linkedStacScene?: StacScene | null;
   onClose: () => void;
   onSubmit: (input: NewAnnotationInput) => void;
 }
@@ -25,17 +31,32 @@ export function AnnotationModal({
   siteName,
   coordinates,
   isOffline,
+  linkedStacScene,
   onClose,
   onSubmit,
 }: AnnotationModalProps) {
-  const [tier, setTier] = useState<EpistemicTier>('situated_knowledge');
-  const [title, setTitle] = useState('');
+  const [tier, setTier] = useState<EpistemicTier>(
+    linkedStacScene ? 'situated_knowledge' : 'situated_knowledge',
+  );
+  const [title, setTitle] = useState(
+    linkedStacScene
+      ? `Blind spot on ${linkedStacScene.platform} pass (${linkedStacScene.cloudCoverPct}% cloud)`
+      : '',
+  );
   const [body, setBody] = useState('');
-  const [whatViewCannotSee, setWhatViewCannotSee] = useState('');
+  const [whatViewCannotSee, setWhatViewCannotSee] = useState(
+    linkedStacScene
+      ? `Cloud-obscured surface activity (${linkedStacScene.cloudCoverPct}% cloud cover on ${linkedStacScene.datetime.slice(0, 10)})`
+      : '',
+  );
   const [alternativeQuestion, setAlternativeQuestion] = useState('');
   const [author, setAuthor] = useState('');
   const [role, setRole] = useState('');
-  const [methodology, setMethodology] = useState('');
+  const [methodology, setMethodology] = useState(
+    linkedStacScene
+      ? `Ground observation cross-checked against STAC item ${linkedStacScene.id}`
+      : '',
+  );
   const [confidenceNote, setConfidenceNote] = useState('');
   const [uncertaintyMeters, setUncertaintyMeters] = useState('25');
   const [errors, setErrors] = useState<string[]>([]);
@@ -49,6 +70,7 @@ export function AnnotationModal({
       body,
       whatViewCannotSee,
       alternativeQuestion,
+      linkedStacItemId: linkedStacScene?.id,
       coordinates,
       spatialUncertaintyMeters: Number(uncertaintyMeters) || 0,
       author,
@@ -92,6 +114,16 @@ export function AnnotationModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5 text-sm">
+          {linkedStacScene && (
+            <div className="flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+              <Satellite className="h-4 w-4 shrink-0 text-sky-300" />
+              <span>
+                Linked STAC Scene: <strong className="font-mono">{linkedStacScene.id}</strong> (
+                {linkedStacScene.cloudCoverPct}% cloud)
+              </span>
+            </div>
+          )}
+
           {isOffline && (
             <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
               <WifiOff className="h-4 w-4 shrink-0 text-amber-400" />

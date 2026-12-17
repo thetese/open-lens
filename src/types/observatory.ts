@@ -13,7 +13,9 @@ export type SyncState = 'synced' | 'pending_sync';
 
 export type SensorId = 'sentinel2' | 'landsat9' | 'modis' | 'field';
 
-export type SiteId = 'buhanga_rwanda' | 'tempelhof_berlin';
+export type SiteId = 'buhanga_rwanda' | 'kigali_nyabugogo' | 'tempelhof_berlin';
+
+export type StacCollectionId = 'sentinel-2-l2a' | 'landsat-c2-l2';
 
 export interface SensorProfile {
   id: SensorId;
@@ -24,9 +26,40 @@ export interface SensorProfile {
   revisitCadence: string;
   spectralScope: string;
   gridCellDegrees: number;
+  stacCollection?: StacCollectionId;
   assumptions: string[];
   blindSpots: string[];
   sourceUrl: string;
+}
+
+export interface StacScene {
+  id: string;
+  collection: StacCollectionId;
+  platform: string;
+  datetime: string;
+  cloudCoverPct: number;
+  nodataPct?: number;
+  sunElevation?: number;
+  itemUrl: string;
+  thumbnailUrl?: string;
+}
+
+export interface StacBlindnessSummary {
+  sceneCount: number;
+  avgCloudCoverPct: number;
+  heavilyObscuredCount: number;
+  usableClearCount: number;
+  longestBlindGapDays: number;
+  latestPassDate: string | null;
+}
+
+export interface StacTelemetryState {
+  status: 'loading' | 'live' | 'cached_offline';
+  collection: StacCollectionId;
+  scenes: StacScene[];
+  summary: StacBlindnessSummary;
+  fetchedAt: string;
+  notice?: string;
 }
 
 export interface AbsenceZone {
@@ -54,9 +87,11 @@ export interface UncertaintyZone {
 export interface ObservatorySite {
   id: SiteId;
   name: string;
+  shortLabel: string;
   region: string;
   country: string;
   center: [number, number]; // [lng, lat]
+  bbox: [number, number, number, number]; // [minLng, minLat, maxLng, maxLat]
   zoom: number;
   elevationMeters: number;
   wetSeasonCloudMaskPct: number;
@@ -81,6 +116,7 @@ export interface ObservatoryAnnotation {
   body: string;
   whatViewCannotSee: string;
   alternativeQuestion?: string;
+  linkedStacItemId?: string;
   coordinates: [number, number]; // [lng, lat]
   spatialUncertaintyMeters: number;
   author: string;
@@ -101,6 +137,7 @@ export interface NewAnnotationInput {
   body: string;
   whatViewCannotSee: string;
   alternativeQuestion?: string;
+  linkedStacItemId?: string;
   coordinates: [number, number];
   spatialUncertaintyMeters: number;
   author: string;

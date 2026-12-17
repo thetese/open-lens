@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CloudOff,
   Compass,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
+  FileJson2,
   Grid,
   MapPin,
   Plus,
@@ -24,11 +26,18 @@ import {
   applyGovernanceReview,
   createAnnotationRecord,
   exportAnnotationsToGeoJSON,
+  exportEpistemicStacBundle,
   flushOfflineQueue,
 } from './lib/provenance';
+import {
+  CACHED_STAC_SCENES,
+  computeBlindnessSummary,
+  fetchSiteStacTelemetry,
+} from './lib/stacClient';
 import { ObservatoryMap } from './components/ObservatoryMap';
 import { AnnotationModal } from './components/AnnotationModal';
 import { GovernanceDrawer } from './components/GovernanceDrawer';
+import { StacTimelinePanel } from './components/StacTimelinePanel';
 import type {
   EpistemicTier,
   GovernanceStatus,
@@ -36,9 +45,11 @@ import type {
   ObservatoryAnnotation,
   SensorId,
   SiteId,
+  StacScene,
+  StacTelemetryState,
 } from './types/observatory';
 
-const STORAGE_KEY = 'open-lens-annotations-v1';
+const STORAGE_KEY = 'open-lens-annotations-v2';
 
 const ALL_TIERS: EpistemicTier[] = [
   'sensor_measurement',
@@ -77,17 +88,10 @@ export function App() {
   const [isOffline, setIsOffline] = useState(false);
   const [isPlacingPin, setIsPlacingPin] = useState(false);
   const [draftCoords, setDraftCoords] = useState<[number, number] | null>(null);
+  const [linkedStacScene, setLinkedStacScene] = useState<StacScene | null>(null);
   const [showGovernance, setShowGovernance] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(SEED_ANNOTATIONS[0]?.id ?? null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(annotations));
-    } catch {
-      // Ignore storage quota issues in private browsing
-    }
-  }, [annotations]);
 
   const activeSite = useMemo(
     () => OBSERVATORY_SITES.find((s) => s.id === siteId) ?? OBSERVATORY_SITES[0],
@@ -98,6 +102,40 @@ export function App() {
     () => SENSOR_PROFILES.find((s) => s.id === sensorId) ?? SENSOR_PROFILES[0],
     [sensorId],
   );
+
+  const activeStacCollection = activeSensor.stacCollection ?? 'sentinel-2-l2a';
+
+  const [stacTelemetry, setStacTelemetry] = useState<StacTelemetryState>(() => ({
+    status: 'loading',
+    collection: 'sentinel-2-l2a',
+    scenes: CACHED_STAC_SCENES.buhanga_rwanda,
+    summary: computeBlindnessSummary(CACHED_STAC_SCENES.buhanga_rwanda),
+    fetchedAt: new Date().toISOString(),
+  }));
+
+  const refreshStac = useCallback(async () => {
+    setStacTelemetry((prev) => ({ ...prev, status: 'loading', collection: activeStacCollection }));
+    const next = await fetchSiteStacTelemetry({
+      siteId: activeSite.id,
+      bbox: activeSite.bbox,
+      collection: activeStacCollection,
+      isOffline,
+      limit: 12,
+    });
+    setStacTelemetry(next);
+  }, [activeSite.id, activeSite.bbox, activeStacCollection, isOffline]);
+
+  useEffect(() => {
+    void refreshStac();
+  }, [refreshStac]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(annotations));
+    } catch {
+      // Ignore storage quota issues in private browsing
+    }
+  }, [annotations]);
 
   const siteAnnotations = useMemo(
     () => annotations.filter((a) => a.siteId === siteId),
@@ -130,6 +168,7 @@ export function App() {
   const handleSwitchSite = (nextSite: SiteId) => {
     setSiteId(nextSite);
     setIsPlacingPin(false);
+    setLinkedStacScene(null);
     const first = annotations.find((a) => a.siteId === nextSite);
     setSelectedId(first?.id ?? null);
   };
@@ -143,6 +182,7 @@ export function App() {
     setAnnotations((prev) => [rec, ...prev]);
     setSelectedId(rec.id);
     setDraftCoords(null);
+    setLinkedStacScene(null);
     setIsPlacingPin(false);
     setStatusBanner(
       isOffline
@@ -176,18 +216,34 @@ export function App() {
     );
   };
 
-  const handleExportGeoJSON = () => {
-    const fc = exportAnnotationsToGeoJSON(visibleAnnotations);
-    const blob = new Blob([JSON.stringify(fc, null, 2)], {
-      type: 'application/geo+json',
-    });
+  const triggerDownload = (filename: string, mime: string, data: unknown) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `open-lens-${siteId}.geojson`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusBanner(`Exported ${visibleAnnotations.length} provenance-tagged features as RFC 7946 GeoJSON.`);
+  };
+
+  const handleExportGeoJSON = () => {
+    const fc = exportAnnotationsToGeoJSON(visibleAnnotations);
+    triggerDownload(`open-lens-${siteId}.geojson`, 'application/geo+json', fc);
+    setStatusBanner(
+      `Exported ${visibleAnnotations.length} provenance-tagged features as RFC 7946 GeoJSON.`,
+    );
+  };
+
+  const handleExportStacBundle = () => {
+    const bundle = exportEpistemicStacBundle({
+      site: activeSite,
+      annotations: visibleAnnotations,
+      stacSummary: stacTelemetry.summary,
+    });
+    triggerDownload(`open-lens-${siteId}-stac-epistemic.json`, 'application/json', bundle);
+    setStatusBanner(
+      `Exported STAC Epistemic Provenance v0.2 bundle (${visibleAnnotations.length} features + cloud-blindness summary).`,
+    );
   };
 
   return (
@@ -203,8 +259,8 @@ export function App() {
               <h1 className="text-sm font-semibold tracking-tight text-[#F1EFEA]">
                 OPEN LENS
               </h1>
-              <span className="rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                v0.1 · MIT
+              <span className="rounded border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-200">
+                v0.2 · STAC LIVE
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
@@ -226,7 +282,7 @@ export function App() {
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              {s.country}: {s.id === 'buhanga_rwanda' ? 'Buhanga / Musanze' : 'Tempelhofer Feld'}
+              {s.shortLabel}
             </button>
           ))}
         </div>
@@ -243,8 +299,12 @@ export function App() {
             }`}
             title="Toggle simulated offline field collection mode"
           >
-            {isOffline ? <WifiOff className="h-3.5 w-3.5" /> : <Wifi className="h-3.5 w-3.5 text-emerald-400" />}
-            {isOffline ? 'Offline Field Mode' : 'Online'}
+            {isOffline ? (
+              <WifiOff className="h-3.5 w-3.5" />
+            ) : (
+              <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+            )}
+            {isOffline ? 'Offline Field' : 'Online'}
           </button>
 
           {pendingSyncCount > 0 && (
@@ -275,7 +335,8 @@ export function App() {
           <button
             type="button"
             onClick={handleExportGeoJSON}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0B0F14] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-500"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0B0F14] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-500"
+            title="Download visible annotations as RFC 7946 GeoJSON"
           >
             <Download className="h-3.5 w-3.5" />
             GeoJSON
@@ -283,7 +344,20 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setIsPlacingPin((v) => !v)}
+            onClick={handleExportStacBundle}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0B0F14] px-2.5 py-1.5 text-xs font-medium text-sky-300 hover:border-sky-400/50"
+            title="Download draft STAC Epistemic Provenance v0.2 JSON bundle"
+          >
+            <FileJson2 className="h-3.5 w-3.5" />
+            STAC Schema
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setLinkedStacScene(null);
+              setIsPlacingPin((v) => !v);
+            }}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               isPlacingPin
                 ? 'bg-amber-400 text-slate-950'
@@ -291,7 +365,7 @@ export function App() {
             }`}
           >
             <Plus className="h-3.5 w-3.5" />
-            {isPlacingPin ? 'Click Map to Place…' : 'Contribute'}
+            {isPlacingPin ? 'Click Map…' : 'Contribute'}
           </button>
         </div>
       </header>
@@ -311,7 +385,7 @@ export function App() {
 
       {/* Main 3-Column Observatory Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* LEFT PANEL: Sensor Scale, Absence Controls, Epistemic Filters */}
+        {/* LEFT PANEL: Site Brief, Live STAC Overpasses, Sensor Scale, Overlays, Epistemic Layers */}
         <aside className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0D131C] p-4">
           {/* Site Brief */}
           <section className="border-b border-slate-800 pb-4">
@@ -326,6 +400,16 @@ export function App() {
               {activeSite.coreTension}
             </p>
           </section>
+
+          {/* Live Element 84 Earth Search STAC Overpasses & Cloud Blindness */}
+          <StacTimelinePanel
+            telemetry={stacTelemetry}
+            onRefresh={() => void refreshStac()}
+            onFlagScene={(scene) => {
+              setLinkedStacScene(scene);
+              setDraftCoords(activeSite.center);
+            }}
+          />
 
           {/* Sensor Scale Selector */}
           <section className="border-b border-slate-800 py-4">
@@ -429,7 +513,11 @@ export function App() {
                   <AlertTriangle className="h-3.5 w-3.5" />
                   Classifier Disagreement
                 </span>
-                {showUncertaintyLayer ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                {showUncertaintyLayer ? (
+                  <Eye className="h-3.5 w-3.5" />
+                ) : (
+                  <EyeOff className="h-3.5 w-3.5" />
+                )}
               </button>
             </div>
           </section>
@@ -544,6 +632,22 @@ export function App() {
                   <dt className="text-slate-500">Basis / Method</dt>
                   <dd className="text-right text-slate-300">{selectedAnnotation.methodology}</dd>
                 </div>
+                {selectedAnnotation.linkedStacItemId && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-500">Linked STAC</dt>
+                    <dd className="text-right font-mono text-[10px] text-sky-300">
+                      <a
+                        href={`https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/${selectedAnnotation.linkedStacItemId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 hover:underline"
+                      >
+                        {selectedAnnotation.linkedStacItemId}
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-2">
                   <dt className="text-slate-500">Spatial Radius</dt>
                   <dd className="font-mono text-slate-200">
@@ -597,9 +701,7 @@ export function App() {
               <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
                 Site Annotations ({visibleAnnotations.length})
               </p>
-              <span className="font-mono text-[10px] text-slate-500">
-                Seed + Local
-              </span>
+              <span className="font-mono text-[10px] text-slate-500">Seed + Local</span>
             </div>
             <div className="mt-2 space-y-2">
               {visibleAnnotations.map((ann) => {
@@ -644,8 +746,10 @@ export function App() {
           siteName={activeSite.name}
           coordinates={draftCoords}
           isOffline={isOffline}
+          linkedStacScene={linkedStacScene}
           onClose={() => {
             setDraftCoords(null);
+            setLinkedStacScene(null);
             setIsPlacingPin(false);
           }}
           onSubmit={handleAddAnnotation}
