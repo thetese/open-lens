@@ -1,0 +1,25 @@
+services:
+  postgis:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_DB: open_lens
+      POSTGRES_USER: open_lens
+      POSTGRES_PASSWORD: open_lens_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql/data
+      - ./backend/migrations/001_init_observatory.sql:/docker-entrypoint-initdb.d/001_init_observatory.sql:ro
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgresql://open_lens:open_lens_dev_password@postgis:5432/open_lens
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgis
+
+volumes:
+  postgis_data:

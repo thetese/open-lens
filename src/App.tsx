@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   FileJson2,
+  Globe2,
   Grid,
   MapPin,
   Plus,
@@ -32,24 +33,28 @@ import {
 import {
   CACHED_STAC_SCENES,
   computeBlindnessSummary,
+  fetchSarComparison,
   fetchSiteStacTelemetry,
 } from './lib/stacClient';
 import { ObservatoryMap } from './components/ObservatoryMap';
 import { AnnotationModal } from './components/AnnotationModal';
 import { GovernanceDrawer } from './components/GovernanceDrawer';
 import { StacTimelinePanel } from './components/StacTimelinePanel';
+import { LocationExplorerModal } from './components/LocationExplorerModal';
 import type {
   EpistemicTier,
   GovernanceStatus,
   NewAnnotationInput,
   ObservatoryAnnotation,
+  ObservatorySite,
+  SarComparisonSummary,
   SensorId,
   SiteId,
   StacScene,
   StacTelemetryState,
 } from './types/observatory';
 
-const STORAGE_KEY = 'open-lens-annotations-v2';
+const STORAGE_KEY = 'open-lens-annotations-v3';
 
 const ALL_TIERS: EpistemicTier[] = [
   'sensor_measurement',
@@ -72,6 +77,9 @@ function loadInitialAnnotations(): ObservatoryAnnotation[] {
 
 export function App() {
   const [siteId, setSiteId] = useState<SiteId>('buhanga_rwanda');
+  const [customSite, setCustomSite] = useState<ObservatorySite | null>(null);
+  const [showExplorerModal, setShowExplorerModal] = useState(false);
+
   const [sensorId, setSensorId] = useState<SensorId>('sentinel2');
   const [annotations, setAnnotations] = useState<ObservatoryAnnotation[]>(loadInitialAnnotations);
   const [activeTiers, setActiveTiers] = useState<Record<EpistemicTier, boolean>>({
@@ -89,14 +97,15 @@ export function App() {
   const [isPlacingPin, setIsPlacingPin] = useState(false);
   const [draftCoords, setDraftCoords] = useState<[number, number] | null>(null);
   const [linkedStacScene, setLinkedStacScene] = useState<StacScene | null>(null);
+  const [selectedStacScene, setSelectedStacScene] = useState<StacScene | null>(null);
   const [showGovernance, setShowGovernance] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(SEED_ANNOTATIONS[0]?.id ?? null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-  const activeSite = useMemo(
-    () => OBSERVATORY_SITES.find((s) => s.id === siteId) ?? OBSERVATORY_SITES[0],
-    [siteId],
-  );
+  const activeSite = useMemo(() => {
+    if (siteId === 'custom_explorer' && customSite) return customSite;
+    return OBSERVATORY_SITES.find((s) => s.id === siteId) ?? OBSERVATORY_SITES[0];
+  }, [siteId, customSite]);
 
   const activeSensor = useMemo(
     () => SENSOR_PROFILES.find((s) => s.id === sensorId) ?? SENSOR_PROFILES[0],
@@ -113,16 +122,37 @@ export function App() {
     fetchedAt: new Date().toISOString(),
   }));
 
+  const [sarComparison, setSarComparison] = useState<SarComparisonSummary>({
+    status: 'loading',
+    sceneCount: 0,
+    latestPassDate: null,
+    medianRevisitDays: null,
+    polarizations: ['VV', 'VH'],
+    instrumentMode: 'IW',
+  });
+
   const refreshStac = useCallback(async () => {
     setStacTelemetry((prev) => ({ ...prev, status: 'loading', collection: activeStacCollection }));
-    const next = await fetchSiteStacTelemetry({
-      siteId: activeSite.id,
-      bbox: activeSite.bbox,
-      collection: activeStacCollection,
-      isOffline,
-      limit: 12,
-    });
-    setStacTelemetry(next);
+    setSarComparison((prev) => ({ ...prev, status: 'loading' }));
+
+    const [nextStac, nextSar] = await Promise.all([
+      fetchSiteStacTelemetry({
+        siteId: activeSite.id,
+        bbox: activeSite.bbox,
+        collection: activeStacCollection,
+        isOffline,
+        limit: 12,
+      }),
+      fetchSarComparison({
+        bbox: activeSite.bbox,
+        isOffline,
+        limit: 8,
+      }),
+    ]);
+
+    setStacTelemetry(nextStac);
+    setSelectedStacScene(nextStac.scenes[0] ?? null);
+    setSarComparison(nextSar);
   }, [activeSite.id, activeSite.bbox, activeStacCollection, isOffline]);
 
   useEffect(() => {
@@ -171,6 +201,18 @@ export function App() {
     setLinkedStacScene(null);
     const first = annotations.find((a) => a.siteId === nextSite);
     setSelectedId(first?.id ?? null);
+  };
+
+  const handleSelectCustomSite = (site: ObservatorySite) => {
+    setCustomSite(site);
+    setSiteId('custom_explorer');
+    setShowExplorerModal(false);
+    setIsPlacingPin(false);
+    setLinkedStacScene(null);
+    setSelectedId(null);
+    setStatusBanner(
+      `Exploring ${site.name} (${site.center[1].toFixed(3)}°, ${site.center[0].toFixed(3)}°) — querying live Sentinel-2 + Sentinel-1 SAR STAC.`,
+    );
   };
 
   const toggleTier = (tier: EpistemicTier) => {
@@ -242,14 +284,14 @@ export function App() {
     });
     triggerDownload(`open-lens-${siteId}-stac-epistemic.json`, 'application/json', bundle);
     setStatusBanner(
-      `Exported STAC Epistemic Provenance v0.2 bundle (${visibleAnnotations.length} features + cloud-blindness summary).`,
+      `Exported STAC Epistemic Provenance bundle (${visibleAnnotations.length} features + live cloud-blindness summary).`,
     );
   };
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0B0F14] text-[#F1EFEA]">
       {/* Top Observatory Instrument Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#0E141D] px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0E141D] px-4 py-2.5">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-400/40 bg-sky-500/15">
             <Compass className="h-4 w-4 text-sky-300" />
@@ -260,7 +302,7 @@ export function App() {
                 OPEN LENS
               </h1>
               <span className="rounded border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-200">
-                v0.2 · STAC LIVE
+                v0.3 · STAC + SAR
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
@@ -269,8 +311,8 @@ export function App() {
           </div>
         </div>
 
-        {/* Site Switcher */}
-        <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0B0F14] p-1">
+        {/* Site Switcher + Any-Location Explorer */}
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#0B0F14] p-1">
           {OBSERVATORY_SITES.map((s) => (
             <button
               key={s.id}
@@ -285,10 +327,32 @@ export function App() {
               {s.shortLabel}
             </button>
           ))}
+          {customSite && (
+            <button
+              type="button"
+              onClick={() => handleSwitchSite('custom_explorer')}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                siteId === 'custom_explorer'
+                  ? 'bg-purple-500/25 text-purple-100 border border-purple-400/40'
+                  : 'text-purple-300 hover:text-purple-100'
+              }`}
+            >
+              {customSite.shortLabel}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowExplorerModal(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700/80 px-2 py-1 text-xs font-medium text-sky-300 hover:border-sky-400/60 hover:bg-sky-500/10"
+            title="Query live STAC telemetry for any coordinate on Earth"
+          >
+            <Globe2 className="h-3.5 w-3.5" />
+            Any Coords
+          </button>
         </div>
 
         {/* Utility Actions */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setIsOffline((v) => !v)}
@@ -304,7 +368,7 @@ export function App() {
             ) : (
               <Wifi className="h-3.5 w-3.5 text-emerald-400" />
             )}
-            {isOffline ? 'Offline Field' : 'Online'}
+            {isOffline ? 'Offline' : 'Online'}
           </button>
 
           {pendingSyncCount > 0 && (
@@ -346,10 +410,10 @@ export function App() {
             type="button"
             onClick={handleExportStacBundle}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0B0F14] px-2.5 py-1.5 text-xs font-medium text-sky-300 hover:border-sky-400/50"
-            title="Download draft STAC Epistemic Provenance v0.2 JSON bundle"
+            title="Download draft STAC Epistemic Provenance JSON bundle"
           >
             <FileJson2 className="h-3.5 w-3.5" />
-            STAC Schema
+            STAC
           </button>
 
           <button
@@ -385,9 +449,8 @@ export function App() {
 
       {/* Main 3-Column Observatory Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* LEFT PANEL: Site Brief, Live STAC Overpasses, Sensor Scale, Overlays, Epistemic Layers */}
+        {/* LEFT PANEL */}
         <aside className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0D131C] p-4">
-          {/* Site Brief */}
           <section className="border-b border-slate-800 pb-4">
             <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
               Active Observatory Site
@@ -401,9 +464,11 @@ export function App() {
             </p>
           </section>
 
-          {/* Live Element 84 Earth Search STAC Overpasses & Cloud Blindness */}
           <StacTimelinePanel
             telemetry={stacTelemetry}
+            sarComparison={sarComparison}
+            selectedSceneId={selectedStacScene?.id ?? null}
+            onSelectScene={(scene) => setSelectedStacScene(scene)}
             onRefresh={() => void refreshStac()}
             onFlagScene={(scene) => {
               setLinkedStacScene(scene);
@@ -411,7 +476,6 @@ export function App() {
             }}
           />
 
-          {/* Sensor Scale Selector */}
           <section className="border-b border-slate-800 py-4">
             <div className="flex items-center justify-between">
               <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
@@ -462,7 +526,6 @@ export function App() {
             </div>
           </section>
 
-          {/* Analytical Overlay Toggles */}
           <section className="border-b border-slate-800 py-4">
             <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
               Representing Absence & Uncertainty
@@ -522,7 +585,6 @@ export function App() {
             </div>
           </section>
 
-          {/* 4-Tier Epistemic Layer Filters */}
           <section className="pt-4">
             <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
               Epistemic Separation Layers
@@ -560,13 +622,14 @@ export function App() {
           </section>
         </aside>
 
-        {/* CENTER: Interactive MapLibre Observatory */}
+        {/* CENTER MAP */}
         <main className="relative min-w-0 flex-1">
           <ObservatoryMap
             site={activeSite}
             sensor={activeSensor}
             annotations={visibleAnnotations}
             selectedAnnotationId={selectedAnnotation?.id ?? null}
+            selectedStacScene={selectedStacScene}
             showSensorGrid={showSensorGrid}
             showAbsenceLayer={showAbsenceLayer}
             showUncertaintyLayer={showUncertaintyLayer}
@@ -576,7 +639,7 @@ export function App() {
           />
         </main>
 
-        {/* RIGHT PANEL: Provenance Inspector & Contribution List */}
+        {/* RIGHT PANEL */}
         <aside className="flex w-96 shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-[#0D131C]">
           {selectedAnnotation ? (
             <div className="border-b border-slate-800 p-4">
@@ -601,7 +664,6 @@ export function App() {
                 {selectedAnnotation.body}
               </p>
 
-              {/* Explicit Blind Spot Box */}
               <div className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs">
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-rose-300">
                   What This View Cannot See
@@ -622,7 +684,6 @@ export function App() {
                 </div>
               )}
 
-              {/* Provenance Metadata Table */}
               <dl className="mt-3 space-y-1.5 rounded-lg border border-slate-800 bg-[#0B0F14] p-3 text-[11px]">
                 <div className="flex justify-between gap-2">
                   <dt className="text-slate-500">Contributor</dt>
@@ -637,7 +698,7 @@ export function App() {
                     <dt className="text-slate-500">Linked STAC</dt>
                     <dd className="text-right font-mono text-[10px] text-sky-300">
                       <a
-                        href={`https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/${selectedAnnotation.linkedStacItemId}`}
+                        href={`https://earth-search.aws.element84.com/v1/collections/${activeStacCollection}/items/${selectedAnnotation.linkedStacItemId}`}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 hover:underline"
@@ -668,7 +729,6 @@ export function App() {
                 </div>
               </dl>
 
-              {/* Immutable Audit Trail */}
               <div className="mt-3">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
                   Provenance Audit Log ({selectedAnnotation.auditTrail.length})
@@ -691,11 +751,11 @@ export function App() {
             </div>
           ) : (
             <div className="border-b border-slate-800 p-4 text-xs text-slate-400">
-              Enable an epistemic tier or click the map to add an annotation.
+              No annotations yet for this site. Click <strong>Contribute</strong> or{' '}
+              <strong>Flag Blind Spot on This Pass</strong> to log the first provenance-tagged entry.
             </div>
           )}
 
-          {/* List of all annotations for the site */}
           <div className="flex-1 p-4">
             <div className="flex items-center justify-between">
               <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
@@ -765,6 +825,13 @@ export function App() {
             setShowGovernance(false);
           }}
           onClose={() => setShowGovernance(false)}
+        />
+      )}
+
+      {showExplorerModal && (
+        <LocationExplorerModal
+          onClose={() => setShowExplorerModal(false)}
+          onSelectCustomSite={handleSelectCustomSite}
         />
       )}
     </div>

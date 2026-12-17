@@ -7,6 +7,7 @@ import type {
   ObservatoryAnnotation,
   ObservatorySite,
   SensorProfile,
+  StacScene,
 } from '../types/observatory';
 
 interface ObservatoryMapProps {
@@ -14,6 +15,7 @@ interface ObservatoryMapProps {
   sensor: SensorProfile;
   annotations: ObservatoryAnnotation[];
   selectedAnnotationId: string | null;
+  selectedStacScene: StacScene | null;
   showSensorGrid: boolean;
   showAbsenceLayer: boolean;
   showUncertaintyLayer: boolean;
@@ -29,6 +31,7 @@ export function ObservatoryMap({
   sensor,
   annotations,
   selectedAnnotationId,
+  selectedStacScene,
   showSensorGrid,
   showAbsenceLayer,
   showUncertaintyLayer,
@@ -101,6 +104,31 @@ export function ObservatoryMap({
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
 
     map.on('load', () => {
+      map.addSource('stac-footprint', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'stac-footprint-fill',
+        type: 'fill',
+        source: 'stac-footprint',
+        paint: {
+          'fill-color': '#38BDF8',
+          'fill-opacity': 0.06,
+        },
+      });
+      map.addLayer({
+        id: 'stac-footprint-line',
+        type: 'line',
+        source: 'stac-footprint',
+        paint: {
+          'line-color': '#C084FC',
+          'line-width': 2,
+          'line-dasharray': [4, 2],
+          'line-opacity': 0.85,
+        },
+      });
+
       map.addSource('sensor-grid', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -224,10 +252,28 @@ export function ObservatoryMap({
     );
   }, [basemap, mapReady]);
 
-  // Update GeoJSON analytical layers
+  // Update GeoJSON analytical layers + live STAC swath footprint
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
+
+    const fpSrc = map.getSource('stac-footprint') as maplibregl.GeoJSONSource | undefined;
+    if (fpSrc) {
+      fpSrc.setData(
+        selectedStacScene?.geometry
+          ? {
+              type: 'FeatureCollection',
+              features: [
+                {
+                  type: 'Feature',
+                  properties: { id: selectedStacScene.id },
+                  geometry: selectedStacScene.geometry,
+                },
+              ],
+            }
+          : { type: 'FeatureCollection', features: [] },
+      );
+    }
 
     const gridSrc = map.getSource('sensor-grid') as maplibregl.GeoJSONSource | undefined;
     if (gridSrc) {
@@ -265,7 +311,15 @@ export function ObservatoryMap({
           : [],
       });
     }
-  }, [site, sensor, showSensorGrid, showAbsenceLayer, showUncertaintyLayer, mapReady]);
+  }, [
+    site,
+    sensor,
+    selectedStacScene,
+    showSensorGrid,
+    showAbsenceLayer,
+    showUncertaintyLayer,
+    mapReady,
+  ]);
 
   // Render epistemic markers
   useEffect(() => {
@@ -376,10 +430,12 @@ export function ObservatoryMap({
             <span className="text-slate-500">CURSOR </span>
             {cursorCoords[1].toFixed(4)}°, {cursorCoords[0].toFixed(4)}°
           </span>
-          <span>
-            <span className="text-slate-500">ELEV </span>
-            {site.elevationMeters}m
-          </span>
+          {site.elevationMeters > 0 && (
+            <span>
+              <span className="text-slate-500">ELEV </span>
+              {site.elevationMeters}m
+            </span>
+          )}
           <span>
             <span className="text-slate-500">SENSOR </span>
             <span className="text-sky-300">{sensor.resolutionLabel}</span>
@@ -394,13 +450,19 @@ export function ObservatoryMap({
           </span>
         </div>
         <div className="flex items-center gap-3 text-[10px]">
-          {showAbsenceLayer && (
-            <span className="flex items-center gap-1.5 text-rose-300">
-              <span className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-rose-400 bg-rose-500/30" />
-              Data Absence ({site.wetSeasonCloudMaskPct}% wet-season mask)
+          {selectedStacScene?.geometry && (
+            <span className="flex items-center gap-1.5 text-purple-300">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-purple-400" />
+              STAC Footprint
             </span>
           )}
-          {showUncertaintyLayer && (
+          {showAbsenceLayer && site.absenceZones.length > 0 && (
+            <span className="flex items-center gap-1.5 text-rose-300">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-rose-400 bg-rose-500/30" />
+              Data Absence
+            </span>
+          )}
+          {showUncertaintyLayer && site.uncertaintyZones.length > 0 && (
             <span className="flex items-center gap-1.5 text-amber-300">
               <span className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-amber-400 bg-amber-500/25" />
               Model Disagreement

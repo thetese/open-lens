@@ -91,6 +91,26 @@ export const SENSOR_PROFILES: SensorProfile[] = [
     sourceUrl: 'https://dataspace.copernicus.eu/',
   },
   {
+    id: 'sentinel1_sar',
+    name: 'Sentinel-1 GRD (SAR)',
+    agency: 'ESA Copernicus (Open Radar)',
+    spatialResolutionMeters: 10,
+    resolutionLabel: '10m C-band SAR (VV/VH)',
+    revisitCadence: '2–6 days (all-weather)',
+    spectralScope: 'C-band Microwave Backscatter (5.4 GHz)',
+    gridCellDegrees: 0.0022,
+    stacCollection: 'sentinel-1-grd',
+    assumptions: [
+      'Active radar penetrates dense clouds and night darkness, measuring surface roughness and dielectric moisture rather than color.',
+      'Requires terrain-flattening radiometric calibration to compare backscatter across steep hills.',
+    ],
+    blindSpots: [
+      'Steep volcanic slopes (e.g. Virunga) produce severe radar layover, foreshortening, and geometric shadow.',
+      'Speckle noise and absence of optical color make SAR unreadable to non-specialists without careful co-interpretation.',
+    ],
+    sourceUrl: 'https://dataspace.copernicus.eu/',
+  },
+  {
     id: 'landsat9',
     name: 'Landsat 8/9 OLI + TIRS',
     agency: 'USGS / NASA (Open)',

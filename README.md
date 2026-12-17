@@ -1,42 +1,46 @@
-# Open Lens — Experimental Planetary Observatory (`v0.2`)
+# Open Lens — Experimental Planetary Observatory (`v0.3`)
 
 **Live observatory:** https://thetese.github.io/open-lens/  
+**Published STAC Epistemic Provenance Schema:** https://thetese.github.io/open-lens/schemas/epistemic-provenance/v0.2.json  
 **License:** MIT  
 **Author:** Justice Mugisha Rukundo (Kigali, Rwanda)
 
-Open Lens is an open-source participatory planetary observatory that makes **sensor resolution limits, live satellite cloud blindness, classifier disagreement, and epistemic provenance** first-class interface elements.
+Open Lens is an open-source, self-hostable participatory planetary observatory that makes **sensor resolution limits, live optical cloud blindness, radar vs. optical sensing tradeoffs, classifier disagreement, and epistemic provenance** first-class interface elements.
 
-## What's New in `v0.2`
-- **Live Element 84 Earth Search STAC Integration:** Queries real, live Copernicus `sentinel-2-l2a` and USGS `landsat-c2-l2` scenes directly in the browser (zero API keys) for the active site's bounding box, computing **Mean Cloud Cover %**, **≥50% Obscured Passes**, and **Longest Blind Gap (days without a clear <20% cloud overpass)**—with transparent automatic fallback to cached telemetry in **Offline Field Mode**.
-- **Scene-Linked Blind-Spot Flagging:** Inspect individual real STAC overpasses in the timeline sparkline, open the raw STAC item JSON, and flag blind spots directly linked to a specific `stac:item_id`.
-- **Three Contrasting Observatory Sites:**
-  1. **Buhanga Eco-Park & Virunga Foothills (Musanze, Rwanda):** Persistent highland orographic cloud occlusion and 10m smallholder polyculture flattening.
-  2. **Nyabugogo Urban Wetland & Floodplain (Kigali, Rwanda):** 4-hour flash-flood temporal aliasing between 5-day optical passes and wetland restoration vs. built-up classifier conflict.
-  3. **Tempelhofer Feld & Spree Urban Commons (Berlin, Germany):** Mid-morning sun-synchronous thermal bias missing nocturnal cooling and seasonal civic-ecological stewardship.
-- **Draft STAC Epistemic Provenance Extension (`v0.2`) Export:** Export both **RFC 7946 GeoJSON** and a **STAC-compatible Epistemic Provenance bundle** (`epistemic:tier`, `epistemic:what_view_cannot_see`, `epistemic:spatial_uncertainty_m`, `epistemic:governance_status`, `epistemic:audit_trail`, `epistemic:linked_stac_item_id`).
+## What's Live in `v0.3`
+- **Live STAC Scene Footprints & Satellite Quicklook Previews:** Clicking any overpass in the timeline renders the scene's actual orbital GeoJSON footprint on the MapLibre canvas and loads the live Copernicus quicklook preview (`preview.jpg`) so users can visually inspect the clouds obscuring the landscape on that exact date.
+- **Optical vs. Radar (`Sentinel-1 GRD SAR`) Live Comparison:** Queries both live `sentinel-2-l2a` optical passes and `sentinel-1-grd` C-band radar passes from Element 84 Earth Search—contrasting optical cloud-blindness gaps against radar's all-weather cadence and its own tradeoffs (speckle noise, steep-slope terrain shadow, non-optical roughness readings).
+- **Explore Any Coordinate Worldwide (`Any Coords`):** Jump to global presets (*Lake Kivu*, *Yanomami Forest Edge*, *Venice Lagoon*, *Kibera Nairobi*) or enter any WGS84 Latitude/Longitude to interrogate live Sentinel-2 + Sentinel-1 STAC telemetry anywhere on Earth.
+- **Published JSON Schema + Self-Hostable Backend (`backend/` + `docker-compose.yml`):**
+  - Formal JSON Schema draft-07 at `public/schemas/epistemic-provenance/v0.2.json`
+  - Python **FastAPI** API (`backend/app/main.py`) with Pydantic validation, shared-governance review endpoints, and STAC Epistemic bundle export
+  - **PostgreSQL 16 + PostGIS + Row-Level Security (RLS)** migration (`backend/migrations/001_init_observatory.sql`) featuring `GIST` spatial indexing, initPlan-optimized RLS policies, and an append-only database trigger preventing mutation of `governance_audit_log`
 
-## Core Design Principles
+## Contrasting Observatory Sites
+1. **Buhanga Eco-Park & Virunga Foothills (Musanze, Rwanda):** Persistent highland orographic cloud occlusion and 10m smallholder polyculture flattening.
+2. **Nyabugogo Urban Wetland & Floodplain (Kigali, Rwanda):** 4-hour flash-flood temporal aliasing between 5-day optical passes and wetland restoration vs. built-up classifier conflict.
+3. **Tempelhofer Feld & Spree Urban Commons (Berlin, Germany):** Mid-morning sun-synchronous thermal bias missing nocturnal cooling and seasonal civic-ecological stewardship.
+4. **Any Custom Coordinates Worldwide:** On-demand live STAC interrogation for any user-specified site.
 
-1. **Make Scale & Assumptions Legible:** Switch between `Sentinel-2 MSI (10m)`, `Landsat 8/9 (30m optical / 100m thermal)`, `MODIS (250m)`, and `Situated Field Cadence (<1m)` with live spatial sampling grids, plots-collapsed-per-pixel metrics, and explicit sensor assumption/blind-spot dossiers.
-2. **Represent Absence as Presence:** Render wet-season optical cloud-mask voids, flash-flood blind windows, under-canopy occlusion, and nocturnal thermal timing gaps explicitly rather than smoothing them away.
-3. **4-Tier Epistemic Separation:** Every observation is strictly tagged and visually differentiated across four non-interchangeable tiers:
-   - **Sensor Measurement** (calibrated telemetry & live STAC metadata)
-   - **Scientific Interpretation** (derived models & classifier disagreement margins)
-   - **Situated Knowledge** (local farmer, resident, and ecologist ground-truth observations)
-   - **Artistic & Speculative Inquiry** (counter-questions and proposals for what to observe differently)
-4. **Offline-First Field Collection & Shared Governance:** Toggle **Offline Field Mode** to store geo-referenced observations locally with an auditable `pending_sync -> synced` queue and deliberate contributions in the **Shared Governance Queue** without erasing dissent (`published` / `community_review` / `contested`).
+## Local Development & Self-Hosting
 
-## Tech Stack
-
-- **Frontend:** React 19, TypeScript, Vite (manual chunk splitting), Tailwind CSS v4, MapLibre GL JS (open EOX Sentinel-2 Cloudless & OpenStreetMap raster tiles)
-- **Live Data & Open Standards:** Element 84 Earth Search STAC API (`v1/search`), RFC 7946 GeoJSON, draft STAC Epistemic Provenance Extension (`v0.2`)
-- **Testing & CI:** Vitest unit tests + GitHub Actions static deployment to GitHub Pages
-
-## Local Development & Verification
-
+### Frontend (Browser Observatory)
 ```bash
 npm install
 npm run dev
 npm test
 npm run build
+```
+
+### Self-Hosted Backend (PostGIS + FastAPI via Docker Compose)
+```bash
+docker compose up --build
+```
+The FastAPI service starts on `http://localhost:8000` (interactive OpenAPI docs at `/docs`) with PostGIS initialized from `backend/migrations/001_init_observatory.sql`.
+
+### Backend Tests
+```bash
+cd backend
+pip install -r requirements.txt
+pytest
 ```

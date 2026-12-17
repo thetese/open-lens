@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://thetese.github.io/open-lens/schemas/epistemic-provenance/v0.2.json",
+  "title": "Open Lens Epistemic Provenance STAC/GeoJSON Extension",
+  "description": "Schema extension separating remote-sensing telemetry, scientific interpretation, situated community knowledge, and artistic/speculative inquiry with explicit blind-spot and governance provenance.",
+  "type": "object",
+  "required": ["type", "properties"],
+  "properties": {
+    "type": { "const": "Feature" },
+    "properties": {
+      "type": "object",
+      "required": [
+        "datetime",
+        "title",
+        "epistemic:tier",
+        "epistemic:what_view_cannot_see",
+        "epistemic:methodology",
+        "epistemic:contributor",
+        "epistemic:governance_status"
+      ],
+      "properties": {
+        "datetime": { "type": "string", "format": "date-time" },
+        "title": { "type": "string", "minLength": 4 },
+        "description": { "type": "string" },
+        "epistemic:tier": {
+          "type": "string",
+          "enum": [
+            "sensor_measurement",
+            "scientific_interpretation",
+            "situated_knowledge",
+            "artistic_speculation"
+          ]
+        },
+        "epistemic:what_view_cannot_see": {
+          "type": "string",
+          "minLength": 8,
+          "description": "Explicit declaration of blind spots, occlusions, or non-sensed realities excluded by this vantage point."
+        },
+        "epistemic:alternative_question": {
+          "type": ["string", "null"]
+        },
+        "epistemic:spatial_uncertainty_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "epistemic:methodology": { "type": "string" },
+        "epistemic:confidence_note": { "type": "string" },
+        "epistemic:contributor": { "type": "string" },
+        "epistemic:role": { "type": "string" },
+        "epistemic:governance_status": {
+          "type": "string",
+          "enum": ["published", "community_review", "contested"]
+        },
+        "epistemic:sync_state": {
+          "type": "string",
+          "enum": ["synced", "pending_sync"]
+        },
+        "epistemic:linked_stac_item_id": {
+          "type": ["string", "null"]
+        },
+        "epistemic:audit_trail": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["timestamp", "actor", "action", "note"],
+            "properties": {
+              "timestamp": { "type": "string", "format": "date-time" },
+              "actor": { "type": "string" },
+              "action": { "type": "string" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

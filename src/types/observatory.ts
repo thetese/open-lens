@@ -11,11 +11,15 @@ export type GovernanceStatus =
 
 export type SyncState = 'synced' | 'pending_sync';
 
-export type SensorId = 'sentinel2' | 'landsat9' | 'modis' | 'field';
+export type SensorId = 'sentinel2' | 'sentinel1_sar' | 'landsat9' | 'modis' | 'field';
 
-export type SiteId = 'buhanga_rwanda' | 'kigali_nyabugogo' | 'tempelhof_berlin';
+export type SiteId =
+  | 'buhanga_rwanda'
+  | 'kigali_nyabugogo'
+  | 'tempelhof_berlin'
+  | 'custom_explorer';
 
-export type StacCollectionId = 'sentinel-2-l2a' | 'landsat-c2-l2';
+export type StacCollectionId = 'sentinel-2-l2a' | 'sentinel-1-grd' | 'landsat-c2-l2';
 
 export interface SensorProfile {
   id: SensorId;
@@ -40,8 +44,11 @@ export interface StacScene {
   cloudCoverPct: number;
   nodataPct?: number;
   sunElevation?: number;
+  sarMode?: string;
+  sarPolarizations?: string[];
   itemUrl: string;
   thumbnailUrl?: string;
+  geometry?: GeoJSON.Polygon | GeoJSON.MultiPolygon;
 }
 
 export interface StacBlindnessSummary {
@@ -51,6 +58,15 @@ export interface StacBlindnessSummary {
   usableClearCount: number;
   longestBlindGapDays: number;
   latestPassDate: string | null;
+}
+
+export interface SarComparisonSummary {
+  status: 'loading' | 'live' | 'cached_offline';
+  sceneCount: number;
+  latestPassDate: string | null;
+  medianRevisitDays: number | null;
+  polarizations: string[];
+  instrumentMode: string;
 }
 
 export interface StacTelemetryState {
