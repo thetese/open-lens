@@ -41,11 +41,10 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "open-lens-api", "version": "0.3.0"}
 
 
-@app.get("/api/v1/annotations", response_model=list[AnnotationRecord])
-def list_annotations(
-    site_id: str | None = Query(default=None),
-    tier: EpistemicTier | None = Query(default=None),
-    governance_status: GovernanceStatus | None = Query(default=None),
+def _filter_annotations(
+    site_id: str | None = None,
+    tier: EpistemicTier | None = None,
+    governance_status: GovernanceStatus | None = None,
 ) -> list[AnnotationRecord]:
     items = list(_ANNOTATIONS.values())
     if site_id:
@@ -55,6 +54,17 @@ def list_annotations(
     if governance_status:
         items = [i for i in items if i.governance_status == governance_status]
     return sorted(items, key=lambda x: x.created_at, reverse=True)
+
+
+@app.get("/api/v1/annotations", response_model=list[AnnotationRecord])
+def list_annotations(
+    site_id: str | None = Query(default=None),
+    tier: EpistemicTier | None = Query(default=None),
+    governance_status: GovernanceStatus | None = Query(default=None),
+) -> list[AnnotationRecord]:
+    return _filter_annotations(
+        site_id=site_id, tier=tier, governance_status=governance_status
+    )
 
 
 @app.post("/api/v1/annotations", response_model=AnnotationRecord, status_code=201)
@@ -117,7 +127,7 @@ def review_annotation(
 
 @app.get("/api/v1/annotations/export/stac")
 def export_stac_bundle(site_id: str | None = Query(default=None)) -> dict:
-    items = list_annotations(site_id=site_id)
+    items = _filter_annotations(site_id=site_id)
     return {
         "type": "FeatureCollection",
         "stac_version": "1.0.0",
