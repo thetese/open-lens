@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CloudOff,
   Compass,
+  Database,
   Download,
   ExternalLink,
   Eye,
@@ -41,6 +42,12 @@ import { AnnotationModal } from './components/AnnotationModal';
 import { GovernanceDrawer } from './components/GovernanceDrawer';
 import { StacTimelinePanel } from './components/StacTimelinePanel';
 import { LocationExplorerModal } from './components/LocationExplorerModal';
+import { BackendSyncModal } from './components/BackendSyncModal';
+import {
+  getDefaultApiUrl,
+  postGovernanceReviewToBackend,
+  syncOfflineBatchToBackend,
+} from './lib/backendApi';
 import type {
   EpistemicTier,
   GovernanceStatus,
@@ -79,6 +86,16 @@ export function App() {
   const [siteId, setSiteId] = useState<SiteId>('buhanga_rwanda');
   const [customSite, setCustomSite] = useState<ObservatorySite | null>(null);
   const [showExplorerModal, setShowExplorerModal] = useState(false);
+  const [showBackendModal, setShowBackendModal] = useState(false);
+  const [apiUrl, setApiUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem('open-lens-api-url') ?? getDefaultApiUrl();
+    } catch {
+      return getDefaultApiUrl();
+    }
+  });
+  const [backendConnected, setBackendConnected] = useState(false);
+  const [backendVersion, setBackendVersion] = useState<string | undefined>(undefined);
 
   const [sensorId, setSensorId] = useState<SensorId>('sentinel2');
   const [annotations, setAnnotations] = useState<ObservatoryAnnotation[]>(loadInitialAnnotations);
@@ -226,11 +243,22 @@ export function App() {
     setDraftCoords(null);
     setLinkedStacScene(null);
     setIsPlacingPin(false);
-    setStatusBanner(
-      isOffline
-        ? 'Saved locally to Offline Sync Queue with provenance audit log.'
-        : 'Contribution added to Community Review Queue.',
-    );
+
+    if (!isOffline && backendConnected && apiUrl) {
+      void syncOfflineBatchToBackend(apiUrl, [rec])
+        .then(() => {
+          setStatusBanner('Synced contribution to self-hosted FastAPI + PostGIS observatory.');
+        })
+        .catch(() => {
+          setStatusBanner('Saved locally (backend sync unreachable; queued in browser).');
+        });
+    } else {
+      setStatusBanner(
+        isOffline
+          ? 'Saved locally to Offline Sync Queue with provenance audit log.'
+          : 'Contribution added to Community Review Queue.',
+      );
+    }
   };
 
   const handleGovernanceReview = (
@@ -242,13 +270,33 @@ export function App() {
     setAnnotations((prev) =>
       prev.map((a) => (a.id === id ? applyGovernanceReview(a, status, reviewer, note) : a)),
     );
+    if (backendConnected && apiUrl) {
+      void postGovernanceReviewToBackend(apiUrl, id, status, reviewer, note).catch(() => {
+        // Keep local audit entry even if remote server rejects seed IDs
+      });
+    }
     setStatusBanner(`Governance audit logged (${status.replace('_', ' ')}).`);
   };
 
-  const handleSyncOfflineQueue = () => {
+  const handleSyncOfflineQueue = async () => {
     if (isOffline) {
       setIsOffline(false);
     }
+    const pending = annotations.filter((a) => a.syncState === 'pending_sync');
+    if (backendConnected && apiUrl && pending.length > 0) {
+      try {
+        const res = await syncOfflineBatchToBackend(apiUrl, pending);
+        const { updated } = flushOfflineQueue(annotations);
+        setAnnotations(updated);
+        setStatusBanner(
+          `Batch-synced ${res.synced_count} offline observation(s) to FastAPI (${res.skipped_duplicates} deduplicated).`,
+        );
+        return;
+      } catch {
+        setStatusBanner('Backend unreachable — flushed local offline queue in browser only.');
+      }
+    }
+
     const { updated, syncedCount } = flushOfflineQueue(annotations);
     setAnnotations(updated);
     setStatusBanner(
@@ -302,7 +350,7 @@ export function App() {
                 OPEN LENS
               </h1>
               <span className="rounded border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-200">
-                v0.3 · STAC + SAR
+                v0.4 · COMPARE + SYNC
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
@@ -353,6 +401,20 @@ export function App() {
 
         {/* Utility Actions */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowBackendModal(true)}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              backendConnected
+                ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
+                : 'border-slate-700 bg-[#0B0F14] text-slate-300 hover:border-slate-500'
+            }`}
+            title="Configure optional self-hosted FastAPI + PostGIS sync"
+          >
+            <Database className="h-3.5 w-3.5" />
+            {backendConnected ? 'API Live' : 'API'}
+          </button>
+
           <button
             type="button"
             onClick={() => setIsOffline((v) => !v)}
@@ -832,6 +894,31 @@ export function App() {
         <LocationExplorerModal
           onClose={() => setShowExplorerModal(false)}
           onSelectCustomSite={handleSelectCustomSite}
+        />
+      )}
+
+      {showBackendModal && (
+        <BackendSyncModal
+          apiUrl={apiUrl}
+          isConnected={backendConnected}
+          backendVersion={backendVersion}
+          onConnect={(url, version) => {
+            setApiUrl(url);
+            setBackendConnected(true);
+            setBackendVersion(version);
+            try {
+              localStorage.setItem('open-lens-api-url', url);
+            } catch {
+              // Ignore storage errors
+            }
+            setStatusBanner(`Connected to Open Lens FastAPI v${version ?? '0.4'} (${url}).`);
+          }}
+          onDisconnect={() => {
+            setBackendConnected(false);
+            setBackendVersion(undefined);
+            setStatusBanner('Switched to Browser Local / Offline Queue mode.');
+          }}
+          onClose={() => setShowBackendModal(false)}
         />
       )}
     </div>

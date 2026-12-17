@@ -20,6 +20,7 @@ class AuditEntry(BaseModel):
 
 
 class AnnotationCreate(BaseModel):
+    client_id: str | None = Field(default=None, max_length=128)
     site_id: str = Field(..., min_length=2, max_length=64)
     tier: EpistemicTier
     title: str = Field(..., min_length=4, max_length=160)
@@ -49,6 +50,16 @@ class GovernanceReviewRequest(BaseModel):
     decision: GovernanceStatus
     reviewer: str = Field(..., min_length=1, max_length=120)
     note: str = Field(..., min_length=4, max_length=1000)
+
+
+class BatchSyncRequest(BaseModel):
+    annotations: list[AnnotationCreate] = Field(..., max_length=200)
+
+
+class BatchSyncResponse(BaseModel):
+    synced_count: int
+    skipped_duplicates: int
+    records: list[AnnotationRecord]
 
 
 def utc_now_iso() -> str:

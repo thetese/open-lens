@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from app.main import _ANNOTATIONS, app
+from app.main import _ANNOTATIONS, _CLIENT_ID_INDEX, app
 
 client = TestClient(app)
 
@@ -8,10 +8,12 @@ def test_health() -> None:
     res = client.get("/health")
     assert res.status_code == 200
     assert res.json()["status"] == "ok"
+    assert res.json()["version"] == "0.4.0"
 
 
 def test_annotation_lifecycle_and_stac_export() -> None:
     _ANNOTATIONS.clear()
+    _CLIENT_ID_INDEX.clear()
 
     create_res = client.post(
         "/api/v1/annotations",
@@ -58,3 +60,38 @@ def test_annotation_lifecycle_and_stac_export() -> None:
         bundle["features"][0]["properties"]["epistemic:linked_stac_item_id"]
         == "S2C_35MQU_20261217_0_L2A"
     )
+
+
+def test_idempotent_offline_batch_sync() -> None:
+    _ANNOTATIONS.clear()
+    _CLIENT_ID_INDEX.clear()
+
+    batch_payload = {
+        "annotations": [
+            {
+                "client_id": "offline-item-001",
+                "site_id": "kigali_nyabugogo",
+                "tier": "situated_knowledge",
+                "title": "Nyabugogo culvert flash flood",
+                "body": "Heavy downpour submerged the main drainage culvert for 3 hours before clearing.",
+                "what_view_cannot_see": "Short-duration flood depth between 5-day optical satellite passes.",
+                "longitude": 30.0445,
+                "latitude": -1.9415,
+                "spatial_uncertainty_m": 10,
+                "author": "Kigali Commuter",
+                "role": "Resident",
+                "methodology": "Direct visual log",
+                "confidence_note": "Observed during afternoon rainstorm.",
+            }
+        ]
+    }
+
+    first = client.post("/api/v1/annotations/batch-sync", json=batch_payload)
+    assert first.status_code == 200
+    assert first.json()["synced_count"] == 1
+    assert first.json()["skipped_duplicates"] == 0
+
+    second = client.post("/api/v1/annotations/batch-sync", json=batch_payload)
+    assert second.status_code == 200
+    assert second.json()["synced_count"] == 0
+    assert second.json()["skipped_duplicates"] == 1

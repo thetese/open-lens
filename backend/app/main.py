@@ -6,6 +6,8 @@ from .models import (
     AnnotationCreate,
     AnnotationRecord,
     AuditEntry,
+    BatchSyncRequest,
+    BatchSyncResponse,
     EpistemicTier,
     GovernanceReviewRequest,
     GovernanceStatus,
@@ -18,10 +20,11 @@ EPISTEMIC_EXTENSION_URI = (
 
 app = FastAPI(
     title="Open Lens Observatory API",
-    version="0.3.0",
+    version="0.4.0",
     description=(
         "Self-hostable participatory planetary observatory API with 4-tier epistemic "
-        "provenance separation, append-only governance audit trails, and STAC/GeoJSON export."
+        "provenance separation, idempotent offline batch sync, append-only governance "
+        "audit trails, and STAC/GeoJSON export."
     ),
 )
 
@@ -34,11 +37,7 @@ app.add_middleware(
 
 # In-memory store for lightweight local runs and tests; wire asyncpg/PostGIS via DATABASE_URL
 _ANNOTATIONS: dict[str, AnnotationRecord] = {}
-
-
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "open-lens-api", "version": "0.3.0"}
+_CLIENT_ID_INDEX: dict[str, str] = {}
 
 
 def _filter_annotations(
@@ -56,6 +55,45 @@ def _filter_annotations(
     return sorted(items, key=lambda x: x.created_at, reverse=True)
 
 
+def _persist_new_annotation(
+    payload: AnnotationCreate, action: str = "submitted"
+) -> AnnotationRecord:
+    now = utc_now_iso()
+    initial_status: GovernanceStatus = (
+        "contested" if payload.tier == "artistic_speculation" else "community_review"
+    )
+    record = AnnotationRecord(
+        id=str(uuid4()),
+        governance_status=initial_status,
+        created_at=now,
+        audit_trail=[
+            AuditEntry(
+                timestamp=now,
+                actor=payload.author.strip(),
+                action=action,
+                note=(
+                    f"Recorded under {payload.tier} into {initial_status}"
+                    + (
+                        f" linked to STAC item {payload.linked_stac_item_id}."
+                        if payload.linked_stac_item_id
+                        else "."
+                    )
+                ),
+            )
+        ],
+        **payload.model_dump(),
+    )
+    _ANNOTATIONS[record.id] = record
+    if payload.client_id:
+        _CLIENT_ID_INDEX[payload.client_id] = record.id
+    return record
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "open-lens-api", "version": "0.4.0"}
+
+
 @app.get("/api/v1/annotations", response_model=list[AnnotationRecord])
 def list_annotations(
     site_id: str | None = Query(default=None),
@@ -69,33 +107,27 @@ def list_annotations(
 
 @app.post("/api/v1/annotations", response_model=AnnotationRecord, status_code=201)
 def create_annotation(payload: AnnotationCreate) -> AnnotationRecord:
-    now = utc_now_iso()
-    initial_status: GovernanceStatus = (
-        "contested" if payload.tier == "artistic_speculation" else "community_review"
+    if payload.client_id and payload.client_id in _CLIENT_ID_INDEX:
+        return _ANNOTATIONS[_CLIENT_ID_INDEX[payload.client_id]]
+    return _persist_new_annotation(payload, action="submitted")
+
+
+@app.post("/api/v1/annotations/batch-sync", response_model=BatchSyncResponse)
+def batch_sync_annotations(req: BatchSyncRequest) -> BatchSyncResponse:
+    synced: list[AnnotationRecord] = []
+    skipped = 0
+
+    for item in req.annotations:
+        if item.client_id and item.client_id in _CLIENT_ID_INDEX:
+            skipped += 1
+            continue
+        synced.append(_persist_new_annotation(item, action="synced_offline_batch"))
+
+    return BatchSyncResponse(
+        synced_count=len(synced),
+        skipped_duplicates=skipped,
+        records=synced,
     )
-    record = AnnotationRecord(
-        id=str(uuid4()),
-        governance_status=initial_status,
-        created_at=now,
-        audit_trail=[
-            AuditEntry(
-                timestamp=now,
-                actor=payload.author.strip(),
-                action="submitted",
-                note=(
-                    f"Submitted under {payload.tier} into {initial_status}"
-                    + (
-                        f" linked to STAC item {payload.linked_stac_item_id}."
-                        if payload.linked_stac_item_id
-                        else "."
-                    )
-                ),
-            )
-        ],
-        **payload.model_dump(),
-    )
-    _ANNOTATIONS[record.id] = record
-    return record
 
 
 @app.post("/api/v1/annotations/{annotation_id}/review", response_model=AnnotationRecord)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import { Crosshair, Layers } from 'lucide-react';
+import { Crosshair, Layers, SlidersHorizontal } from 'lucide-react';
 import { EPISTEMIC_META } from '../data/observatoryData';
 import { buildSensorGridGeoJSON, estimatePlotsCollapsedPerPixel } from '../lib/provenance';
 import type {
@@ -9,6 +9,8 @@ import type {
   SensorProfile,
   StacScene,
 } from '../types/observatory';
+
+export type ComparisonOverlayId = 'none' | 'landcover_10m' | 'modis_ndvi';
 
 interface ObservatoryMapProps {
   site: ObservatorySite;
@@ -25,6 +27,15 @@ interface ObservatoryMapProps {
 }
 
 type BasemapId = 'sentinel2' | 'osm';
+
+const LANDCOVER_LEGEND = [
+  { label: 'Trees', color: '#358221' },
+  { label: 'Crops', color: '#FFDB5C' },
+  { label: 'Built', color: '#ED022A' },
+  { label: 'Rangeland', color: '#EECFA8' },
+  { label: 'Flooded Veg', color: '#87D19E' },
+  { label: 'Water', color: '#1A5BAB' },
+];
 
 export function ObservatoryMap({
   site,
@@ -47,6 +58,8 @@ export function ObservatoryMap({
 
   const [mapReady, setMapReady] = useState(false);
   const [basemap, setBasemap] = useState<BasemapId>('sentinel2');
+  const [comparisonOverlay, setComparisonOverlay] = useState<ComparisonOverlayId>('none');
+  const [comparisonOpacity, setComparisonOpacity] = useState<number>(62);
   const [cursorCoords, setCursorCoords] = useState<[number, number]>(site.center);
 
   useEffect(() => {
@@ -82,6 +95,23 @@ export function ObservatoryMap({
             tileSize: 256,
             attribution: '© OpenStreetMap contributors',
           },
+          landcover_10m: {
+            type: 'raster',
+            tiles: [
+              'https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&size=256,256&imageSR=3857&format=png32&f=image',
+            ],
+            tileSize: 256,
+            attribution: 'Sentinel-2 10m Land Cover (Impact Observatory / Esri, CC BY 4.0)',
+          },
+          modis_ndvi: {
+            type: 'raster',
+            tiles: [
+              'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDVI_8Day/default/2026-11-01/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png',
+            ],
+            tileSize: 256,
+            maxzoom: 9,
+            attribution: 'NASA GIBS MODIS Terra 8-Day NDVI (250m)',
+          },
         },
         layers: [
           {
@@ -96,6 +126,20 @@ export function ObservatoryMap({
             source: 'osm',
             layout: { visibility: 'none' },
             paint: { 'raster-opacity': 0.82 },
+          },
+          {
+            id: 'overlay-landcover-10m',
+            type: 'raster',
+            source: 'landcover_10m',
+            layout: { visibility: 'none' },
+            paint: { 'raster-opacity': 0.62 },
+          },
+          {
+            id: 'overlay-modis-ndvi',
+            type: 'raster',
+            source: 'modis_ndvi',
+            layout: { visibility: 'none' },
+            paint: { 'raster-opacity': 0.62, 'raster-resampling': 'nearest' },
           },
         ],
       },
@@ -252,6 +296,27 @@ export function ObservatoryMap({
     );
   }, [basemap, mapReady]);
 
+  // Toggle & blend planetary classifier / coarse NDVI comparison overlays
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const opacity = comparisonOpacity / 100;
+
+    map.setLayoutProperty(
+      'overlay-landcover-10m',
+      'visibility',
+      comparisonOverlay === 'landcover_10m' ? 'visible' : 'none',
+    );
+    map.setPaintProperty('overlay-landcover-10m', 'raster-opacity', opacity);
+
+    map.setLayoutProperty(
+      'overlay-modis-ndvi',
+      'visibility',
+      comparisonOverlay === 'modis_ndvi' ? 'visible' : 'none',
+    );
+    map.setPaintProperty('overlay-modis-ndvi', 'raster-opacity', opacity);
+  }, [comparisonOverlay, comparisonOpacity, mapReady]);
+
   // Update GeoJSON analytical layers + live STAC swath footprint
   useEffect(() => {
     const map = mapRef.current;
@@ -387,16 +452,16 @@ export function ObservatoryMap({
         className={`h-full w-full ${isPlacingPin ? 'cursor-crosshair' : ''}`}
       />
 
-      {/* Top-left basemap & placement banner */}
-      <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-2">
-        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-[#0B0F14]/90 p-1 backdrop-blur">
+      {/* Top-left basemap + live AI Classifier / Coarse Scale Comparison Control */}
+      <div className="pointer-events-none absolute top-3 left-3 z-10 flex max-w-md flex-col gap-2">
+        <div className="pointer-events-auto inline-flex w-fit items-center gap-1 rounded-lg border border-slate-700/80 bg-[#0B0F14]/90 p-1 backdrop-blur">
           <Layers className="ml-1.5 h-3.5 w-3.5 text-slate-400" />
           <button
             type="button"
             onClick={() => setBasemap('sentinel2')}
             className={`rounded px-2.5 py-1 text-xs font-medium transition ${
               basemap === 'sentinel2'
-                ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
+                ? 'border border-sky-400/40 bg-sky-500/20 text-sky-200'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -407,12 +472,94 @@ export function ObservatoryMap({
             onClick={() => setBasemap('osm')}
             className={`rounded px-2.5 py-1 text-xs font-medium transition ${
               basemap === 'osm'
-                ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
+                ? 'border border-sky-400/40 bg-sky-500/20 text-sky-200'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             OpenStreetMap
           </button>
+        </div>
+
+        {/* Live Classifier & Coarse Scale Blend Control */}
+        <div className="pointer-events-auto rounded-lg border border-slate-700/80 bg-[#0B0F14]/92 p-2 text-[11px] backdrop-blur">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+              Compare:
+            </span>
+            <button
+              type="button"
+              onClick={() => setComparisonOverlay('none')}
+              className={`rounded px-2 py-0.5 text-[11px] transition ${
+                comparisonOverlay === 'none'
+                  ? 'bg-slate-700 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Raw
+            </button>
+            <button
+              type="button"
+              onClick={() => setComparisonOverlay('landcover_10m')}
+              className={`rounded px-2 py-0.5 text-[11px] transition ${
+                comparisonOverlay === 'landcover_10m'
+                  ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              10m AI Land Cover
+            </button>
+            <button
+              type="button"
+              onClick={() => setComparisonOverlay('modis_ndvi')}
+              className={`rounded px-2 py-0.5 text-[11px] transition ${
+                comparisonOverlay === 'modis_ndvi'
+                  ? 'border border-amber-400/50 bg-amber-500/20 text-amber-200'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              NASA MODIS 250m NDVI
+            </button>
+          </div>
+
+          {comparisonOverlay !== 'none' && (
+            <div className="mt-2 space-y-1.5 border-t border-slate-800 pt-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] text-slate-400">Blend</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={comparisonOpacity}
+                  onChange={(e) => setComparisonOpacity(Number(e.target.value))}
+                  aria-label="Comparison layer opacity"
+                  className="h-1.5 flex-1 cursor-pointer accent-emerald-400"
+                />
+                <span className="w-8 text-right font-mono text-[10px] text-slate-200">
+                  {comparisonOpacity}%
+                </span>
+              </div>
+
+              {comparisonOverlay === 'landcover_10m' ? (
+                <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px] text-slate-300">
+                  {LANDCOVER_LEGEND.map((item) => (
+                    <span key={item.label} className="inline-flex items-center gap-1">
+                      <span
+                        className="inline-block h-2 w-2 rounded-xs"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.label}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[10px] leading-snug text-amber-200/90">
+                  Nearest-neighbor 250m MODIS NDVI shows how coarse planetary greenness smears
+                  sacred forests and smallholder mosaics into giant blocks.
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {isPlacingPin && (

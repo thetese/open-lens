@@ -1,4 +1,4 @@
-# Open Lens — Experimental Planetary Observatory (`v0.3`)
+# Open Lens — Experimental Planetary Observatory (`v0.4`)
 
 **Live observatory:** https://thetese.github.io/open-lens/  
 **Published STAC Epistemic Provenance Schema:** https://thetese.github.io/open-lens/schemas/epistemic-provenance/v0.2.json  
@@ -7,7 +7,11 @@
 
 Open Lens is an open-source, self-hostable participatory planetary observatory that makes **sensor resolution limits, live optical cloud blindness, radar vs. optical sensing tradeoffs, classifier disagreement, and epistemic provenance** first-class interface elements.
 
-## What's Live in `v0.3`
+## What's Live in `v0.4`
+- **Live Planetary Classifier & Coarse-Scale Comparison Overlay:** Blend raw **Sentinel-2 Cloudless** imagery directly against live **10m AI Land Cover (Impact Observatory / Esri, CC BY 4.0)** with an official class legend (*Trees, Crops, Built, Rangeland, Flooded Veg, Water*) or **NASA GIBS MODIS 250m 8-Day NDVI** (nearest-neighbor rendered to expose coarse pixel smearing) using an interactive **0%–100% Blend Slider**.
+- **Optional Self-Hosted Backend Sync (`API` Modal + `VITE_API_URL` + Idempotent `batch-sync`):** Connect the browser observatory to a self-hosted **FastAPI + PostGIS** instance with live `/health` verification and atomic, deduplicated offline queue flushing (`POST /api/v1/annotations/batch-sync`).
+
+## Also Included (`v0.1`–`v0.3`)
 - **Live STAC Scene Footprints & Satellite Quicklook Previews:** Clicking any overpass in the timeline renders the scene's actual orbital GeoJSON footprint on the MapLibre canvas and loads the live Copernicus quicklook preview (`preview.jpg`) so users can visually inspect the clouds obscuring the landscape on that exact date.
 - **Optical vs. Radar (`Sentinel-1 GRD SAR`) Live Comparison:** Queries both live `sentinel-2-l2a` optical passes and `sentinel-1-grd` C-band radar passes from Element 84 Earth Search—contrasting optical cloud-blindness gaps against radar's all-weather cadence and its own tradeoffs (speckle noise, steep-slope terrain shadow, non-optical roughness readings).
 - **Explore Any Coordinate Worldwide (`Any Coords`):** Jump to global presets (*Lake Kivu*, *Yanomami Forest Edge*, *Venice Lagoon*, *Kibera Nairobi*) or enter any WGS84 Latitude/Longitude to interrogate live Sentinel-2 + Sentinel-1 STAC telemetry anywhere on Earth.
