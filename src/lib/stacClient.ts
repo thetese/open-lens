@@ -343,7 +343,7 @@ export async function fetchSiteStacTelemetry(params: {
       scenes: cached,
       summary: computeBlindnessSummary(cached),
       fetchedAt,
-      notice: 'Offline Field Mode active — showing verified Dec 2026 STAC cache.',
+      notice: 'Offline Field Mode active. Showing cached Dec 2026 STAC data.',
     };
   }
 
@@ -391,7 +391,7 @@ export async function fetchSiteStacTelemetry(params: {
       scenes: cached,
       summary: computeBlindnessSummary(cached),
       fetchedAt,
-      notice: 'Live STAC endpoint unreachable — displaying cached Dec 2026 telemetry.',
+      notice: 'Could not reach live STAC API. Showing cached Dec 2026 passes.',
     };
   }
 }

@@ -1,48 +1,49 @@
-# Open Lens — Experimental Planetary Observatory (`v0.4`)
+# Open Lens
 
-**Live observatory:** https://thetese.github.io/open-lens/  
-**Published STAC Epistemic Provenance Schema:** https://thetese.github.io/open-lens/schemas/epistemic-provenance/v0.2.json  
-**License:** MIT  
-**Author:** Justice Mugisha Rukundo (Kigali, Rwanda)
+Live demo: https://thetese.github.io/open-lens/  
+Provenance schema: https://thetese.github.io/open-lens/schemas/epistemic-provenance/v0.2.json  
+License: MIT
 
-Open Lens is an open-source, self-hostable participatory planetary observatory that makes **sensor resolution limits, live optical cloud blindness, radar vs. optical sensing tradeoffs, classifier disagreement, and epistemic provenance** first-class interface elements.
+Open Lens is an open-source planetary observatory prototype I am building in Kigali, Rwanda. Most satellite portals present Earth observation data as clean, finished maps. This tool focuses on the parts that usually get hidden: pixel resolution limits, cloud cover gaps, model disagreements, and local ground observations that sensors cannot pick up.
 
-## What's Live in `v0.4`
-- **Live Planetary Classifier & Coarse-Scale Comparison Overlay:** Blend raw **Sentinel-2 Cloudless** imagery directly against live **10m AI Land Cover (Impact Observatory / Esri, CC BY 4.0)** with an official class legend (*Trees, Crops, Built, Rangeland, Flooded Veg, Water*) or **NASA GIBS MODIS 250m 8-Day NDVI** (nearest-neighbor rendered to expose coarse pixel smearing) using an interactive **0%–100% Blend Slider**.
-- **Optional Self-Hosted Backend Sync (`API` Modal + `VITE_API_URL` + Idempotent `batch-sync`):** Connect the browser observatory to a self-hosted **FastAPI + PostGIS** instance with live `/health` verification and atomic, deduplicated offline queue flushing (`POST /api/v1/annotations/batch-sync`).
+## What works right now
 
-## Also Included (`v0.1`–`v0.3`)
-- **Live STAC Scene Footprints & Satellite Quicklook Previews:** Clicking any overpass in the timeline renders the scene's actual orbital GeoJSON footprint on the MapLibre canvas and loads the live Copernicus quicklook preview (`preview.jpg`) so users can visually inspect the clouds obscuring the landscape on that exact date.
-- **Optical vs. Radar (`Sentinel-1 GRD SAR`) Live Comparison:** Queries both live `sentinel-2-l2a` optical passes and `sentinel-1-grd` C-band radar passes from Element 84 Earth Search—contrasting optical cloud-blindness gaps against radar's all-weather cadence and its own tradeoffs (speckle noise, steep-slope terrain shadow, non-optical roughness readings).
-- **Explore Any Coordinate Worldwide (`Any Coords`):** Jump to global presets (*Lake Kivu*, *Yanomami Forest Edge*, *Venice Lagoon*, *Kibera Nairobi*) or enter any WGS84 Latitude/Longitude to interrogate live Sentinel-2 + Sentinel-1 STAC telemetry anywhere on Earth.
-- **Published JSON Schema + Self-Hostable Backend (`backend/` + `docker-compose.yml`):**
-  - Formal JSON Schema draft-07 at `public/schemas/epistemic-provenance/v0.2.json`
-  - Python **FastAPI** API (`backend/app/main.py`) with Pydantic validation, shared-governance review endpoints, and STAC Epistemic bundle export
-  - **PostgreSQL 16 + PostGIS + Row-Level Security (RLS)** migration (`backend/migrations/001_init_observatory.sql`) featuring `GIST` spatial indexing, initPlan-optimized RLS policies, and an append-only database trigger preventing mutation of `governance_audit_log`
+- **Live STAC overpass checks:** Queries Element 84 Earth Search directly from the browser (no API key needed) for recent `sentinel-2-l2a`, `landsat-c2-l2`, and `sentinel-1-grd` passes. Shows average cloud cover, heavily clouded passes, and how many days went by without a clear (<20% cloud) optical scene.
+- **Scene footprints & quicklooks:** Selecting a pass in the timeline draws its actual GeoJSON footprint on the map and loads the Copernicus quicklook image when available.
+- **Optical vs. Sentinel-1 SAR comparison:** Compares optical cloud gaps against C-band radar revisit cadence, alongside radar's own limits (speckle noise, slope shadow on steep terrain, no color/species data).
+- **Classifier & scale blend:** Overlay 10m AI land cover (Impact Observatory / Esri) or coarse 250m NASA MODIS NDVI on top of Sentinel-2 imagery with an opacity slider to see where automated classifiers flatten local land use.
+- **4-tier annotations:** Notes are kept in separate layers (`Sensor Measurement`, `Scientific Interpretation`, `Situated Knowledge`, `Artistic & Speculative Inquiry`). Every entry requires a "what this view cannot see" field, spatial uncertainty radius, and method.
+- **Offline queue & review workflow:** Works offline using browser storage with a sync queue, a governance review drawer (`published`, `community_review`, `contested`) backed by an append-only audit log, and exports to GeoJSON or STAC-style JSON.
+- **Any coordinates:** Includes presets for Buhanga/Musanze, Kigali Nyabugogo Wetland, and Berlin Tempelhofer Feld, plus an `Any Coords` modal to query live STAC data anywhere on Earth.
+- **Optional self-hosted backend (`backend/`):** FastAPI service + PostGIS migration with Row-Level Security (`backend/migrations/001_init_observatory.sql`) and an idempotent `/api/v1/annotations/batch-sync` endpoint.
 
-## Contrasting Observatory Sites
-1. **Buhanga Eco-Park & Virunga Foothills (Musanze, Rwanda):** Persistent highland orographic cloud occlusion and 10m smallholder polyculture flattening.
-2. **Nyabugogo Urban Wetland & Floodplain (Kigali, Rwanda):** 4-hour flash-flood temporal aliasing between 5-day optical passes and wetland restoration vs. built-up classifier conflict.
-3. **Tempelhofer Feld & Spree Urban Commons (Berlin, Germany):** Mid-morning sun-synchronous thermal bias missing nocturnal cooling and seasonal civic-ecological stewardship.
-4. **Any Custom Coordinates Worldwide:** On-demand live STAC interrogation for any user-specified site.
+## Known limitations / next work
 
-## Local Development & Self-Hosting
+- The hosted GitHub Pages build runs client-only by default (annotations stay in `localStorage` unless connected to a running FastAPI instance via the `API` button or `VITE_API_URL`).
+- The FastAPI backend currently defaults to an in-memory store for fast local testing; wiring `asyncpg` directly to the PostGIS migration in `backend/migrations/001_init_observatory.sql` is next.
+- Seed annotations are starting examples to demonstrate the provenance schema ahead of real community field workshops.
 
-### Frontend (Browser Observatory)
+## Running locally
+
+### Frontend
 ```bash
 npm install
 npm run dev
+```
+
+Tests and production build:
+```bash
 npm test
 npm run build
 ```
 
-### Self-Hosted Backend (PostGIS + FastAPI via Docker Compose)
+### Backend (FastAPI + PostGIS)
 ```bash
 docker compose up --build
 ```
-The FastAPI service starts on `http://localhost:8000` (interactive OpenAPI docs at `/docs`) with PostGIS initialized from `backend/migrations/001_init_observatory.sql`.
+The API listens on `http://localhost:8000` (docs at `/docs`).
 
-### Backend Tests
+To run backend tests directly:
 ```bash
 cd backend
 pip install -r requirements.txt

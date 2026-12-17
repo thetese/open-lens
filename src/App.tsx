@@ -228,7 +228,7 @@ export function App() {
     setLinkedStacScene(null);
     setSelectedId(null);
     setStatusBanner(
-      `Exploring ${site.name} (${site.center[1].toFixed(3)}°, ${site.center[0].toFixed(3)}°) — querying live Sentinel-2 + Sentinel-1 SAR STAC.`,
+      `Loaded ${site.name} (${site.center[1].toFixed(3)}°, ${site.center[0].toFixed(3)}°). Querying Sentinel-2 and Sentinel-1 STAC.`,
     );
   };
 
@@ -293,7 +293,7 @@ export function App() {
         );
         return;
       } catch {
-        setStatusBanner('Backend unreachable — flushed local offline queue in browser only.');
+        setStatusBanner('Backend unreachable. Flushed local offline queue in browser.');
       }
     }
 
@@ -349,12 +349,12 @@ export function App() {
               <h1 className="text-sm font-semibold tracking-tight text-[#F1EFEA]">
                 OPEN LENS
               </h1>
-              <span className="rounded border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-200">
-                v0.4 · COMPARE + SYNC
+              <span className="rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                v0.4
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
-              Participatory Planetary Observatory · Scale, Absence & Epistemic Provenance
+              Planetary Observatory · Sensing Scale, Absence & Provenance
             </p>
           </div>
         </div>

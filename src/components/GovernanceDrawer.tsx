@@ -31,7 +31,7 @@ export function GovernanceDrawer({
               Shared Governance & Review Queue
             </h2>
             <p className="text-[11px] text-slate-400">
-              Deliberate provenance without erasing situated knowledge or dissent
+              Review provenance while keeping local context and open questions intact
             </p>
           </div>
         </div>

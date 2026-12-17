@@ -218,7 +218,7 @@ export function AnnotationModal({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-purple-300">
-              Alternative Question (Optional — What Should Be Observed Differently?)
+              Alternative Question (Optional: what should be observed differently?)
             </label>
             <input
               type="text"

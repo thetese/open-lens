@@ -159,8 +159,8 @@ export function StacTimelinePanel({
                   onClick={() => onSelectScene(scene)}
                   title={
                     isSarActive
-                      ? `${formatShortDate(scene.datetime)} — SAR ${scene.sarMode ?? 'IW'} (${scene.id})`
-                      : `${formatShortDate(scene.datetime)} — ${scene.cloudCoverPct}% cloud (${scene.id})`
+                      ? `${formatShortDate(scene.datetime)} | SAR ${scene.sarMode ?? 'IW'} (${scene.id})`
+                      : `${formatShortDate(scene.datetime)} | ${scene.cloudCoverPct}% cloud (${scene.id})`
                   }
                   className={`group relative flex h-full flex-1 items-end rounded-t transition ${
                     isSelected ? 'ring-1 ring-white/80' : 'opacity-80 hover:opacity-100'
@@ -265,8 +265,8 @@ export function StacTimelinePanel({
           {sarComparison.medianRevisitDays
             ? `, ~${sarComparison.medianRevisitDays}d cadence`
             : ''}{' '}
-          penetrate clouds—but trade cloud blindness for speckle noise, steep-slope terrain shadow,
-          and non-optical roughness readings.
+          see through clouds, but bring their own limits: speckle noise, shadow on steep slopes,
+          and no optical color or species data.
         </p>
       </div>
 

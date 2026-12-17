@@ -243,7 +243,7 @@ export function exportEpistemicStacBundle(params: {
     stac_version: '1.0.0',
     stac_extensions: [EPISTEMIC_STAC_EXTENSION_URI],
     id: `open-lens-${site.id}`,
-    title: `Open Lens Epistemic Provenance Bundle — ${site.name}`,
+    title: `Open Lens Provenance Bundle (${site.name})`,
     exported_at: exportedAt,
     bbox: site.bbox,
     observatory_absence_summary: stacSummary ?? null,

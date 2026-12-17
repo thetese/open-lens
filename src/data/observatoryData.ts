@@ -424,7 +424,7 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     siteId: 'buhanga_rwanda',
     tier: 'situated_knowledge',
     title: 'Buhanga Spring Canopy & Seasonal Mist Rhythm',
-    body: 'Local guides and neighbors around Buhanga note that sacred fig groves and natural springs sustain cool, humid micro-climates even when regional satellite NDVI dips during dry spells—an ecological refuge invisible at 30m–250m scale.',
+    body: 'Local guides and neighbors around Buhanga note that the sacred fig groves and natural springs keep a cool, humid micro-climate even when regional satellite NDVI drops during dry spells. That refuge disappears at 30m to 250m pixel sizes.',
     whatViewCannotSee:
       'Cultural protection rules that preserved the 31-hectare forest, spring recharge sounds, and understory medicinal plants.',
     alternativeQuestion:
@@ -463,7 +463,7 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     author: 'Speculative Prompt (Seed Example)',
     role: 'Art-Science Inquiry',
     methodology: 'Critical cartography & counter-sensing prompt',
-    confidenceNote: 'Intentional speculative framing—distinct from empirical telemetry.',
+    confidenceNote: 'Open speculative question, kept separate from sensor measurements.',
     createdAt: '2026-12-13T17:05:00Z',
     governanceStatus: 'contested',
     syncState: 'synced',
@@ -482,7 +482,7 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     siteId: 'kigali_nyabugogo',
     tier: 'sensor_measurement',
     title: 'Optical Revisit Misses 4-Hour Flash-Flood Surge',
-    body: 'Between 5-day Sentinel-2 passes, intense Kigali downpours flood Nyabugogo culverts and recede within hours beneath opaque storm clouds—leaving standard optical flood archives nearly empty.',
+    body: 'Between 5-day Sentinel-2 passes, heavy Kigali downpours flood Nyabugogo culverts and drain within a few hours under thick storm clouds. Standard optical flood archives miss most of these events.',
     whatViewCannotSee:
       'Peak water depth at street junctions, culvert blockage locations, and commuter disruption timelines.',
     coordinates: [30.0445, -1.942],
@@ -509,7 +509,7 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     siteId: 'kigali_nyabugogo',
     tier: 'situated_knowledge',
     title: 'Commuter & Trader High-Water Marks Along Nyabugogo',
-    body: 'Transport operators and stallholders around Nyabugogo track exact curb lines where hill runoff pools within 20 minutes of rain—granular flood memory that city-scale 10m maps flatten into uniform risk polygons.',
+    body: 'Transport operators and stallholders around Nyabugogo know the exact curbs where hill runoff pools within 20 minutes of rain. City-scale 10m maps flatten that local knowledge into broad risk zones.',
     whatViewCannotSee:
       'Micro-topography of drainage grates, informal pedestrian detours, and recovery costs borne by small traders.',
     alternativeQuestion:
@@ -565,7 +565,7 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     siteId: 'tempelhof_berlin',
     tier: 'situated_knowledge',
     title: 'Skylark Nesting Exclusion & Informal Civic Care',
-    body: 'During spring breeding months, meadow strips across the inner field are roped off for ground-nesting skylarks while community gardens along the eastern edge track pollinator decline—ecological negotiations absent from satellite greenery indices.',
+    body: 'During spring breeding months, inner meadow strips are roped off for ground-nesting skylarks while community gardens along the eastern edge track pollinator decline. Standard satellite greenery scores miss these seasonal agreements.',
     whatViewCannotSee:
       'Seasonal bird-protection zones, community garden stewardship, and wind-chill microclimates experienced on foot.',
     alternativeQuestion:
@@ -593,7 +593,7 @@ export const SEED_ANNOTATIONS: ObservatoryAnnotation[] = [
     id: 'ann-de-art-1',
     siteId: 'tempelhof_berlin',
     tier: 'artistic_speculation',
-    title: 'Counter-Observatory: Sensing Below the Runway Concrete',
+    title: 'Sensing below the Tempelhof runway concrete',
     body: 'Satellite sensors stop at the top millimeter of tarmac. What would an observatory look like if it paired orbital imagery with acoustic soil probes and oral histories of the ground buried beneath the 1930s concrete?',
     whatViewCannotSee:
       'Subsurface soil compaction, buried hydrological pathways, and historical memory embedded in urban ground.',
